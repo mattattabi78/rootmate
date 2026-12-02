@@ -106,7 +106,9 @@ export default function HomeScreen() {
         const neglected = lastRec
           ? Math.floor((new Date(todayStr + 'T00:00:00').getTime() - new Date(lastRec + 'T00:00:00').getTime()) / (1000 * 60 * 60 * 24))
           : 0;   // 0 = 오늘, 1 = 어제, 7+ = 오랜만 복귀
-        setHeadingMain(pickSubHeading(isPlantType(plantData?.id) ? plantData.id : 'tomato', streakCount, neglected));
+        // 아직 기록이 하나도 없으면(= 온보딩 직후 첫 홈 화면) 연속 관리 등을 전제로 한 멘트 대신 환영 인사를 보여줌
+        const isFirstVisit = !lastRec && streakCount === 0;
+        setHeadingMain(pickSubHeading(isPlantType(plantData?.id) ? plantData.id : 'tomato', streakCount, neglected, isFirstVisit));
         // 저장된 생성 이미지 복원
         if (savedPlant) {
           setGeneratedPlantUri(savedPlant.uri);
@@ -301,6 +303,9 @@ export default function HomeScreen() {
         onLayout={e => setHomeH(e.nativeEvent.layout.height)}
         contentContainerStyle={{ flexGrow: 1 }}
         showsVerticalScrollIndicator={false}
+        // 스크롤은 그대로 둠(막으면 compactFactor·FitToScreen 계산이 실제 화면과 몇 px만 어긋나도 그만큼 바닥이
+        // 잘려서 아예 안 보이게 됨). 사진 캐릭터가 영역 밖으로 나가 스크롤이 생기던 문제는 위 plantZone의
+        // overflow:'hidden'으로 막음
       >
         {/* 빈 화면 두 번 탭: 오늘 물주기를 끝냈을 때만 물방울. 버튼·캐릭터가 터치를 가져가고 남은 빈 곳의 터치만 이 바깥 영역이 받음 */}
         <Pressable
@@ -525,7 +530,8 @@ const styles = StyleSheet.create({
   date: { fontFamily: FONTS.bold, fontSize: fs(FONT_SIZE.bodyL), lineHeight: fs(20), color: COLORS.green },
 
   // 캐릭터 영역 230x340 (top 232 = 날짜 하단 181 + 51)
-  plantZone: { height: 340, marginTop: 51, alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch' },
+  // overflow:'hidden' — 사진 캐릭터의 얼굴·효과 오버레이(절대 좌표)가 이 영역 아래로 삐져나가 레이아웃 높이를 늘리는 일이 없게 함
+  plantZone: { height: 340, marginTop: 51, alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch', overflow: 'hidden' },
 
   // 대사: 폭 254, 줄높이 40 (캐릭터 하단 572 + 25)
   dialogue: {

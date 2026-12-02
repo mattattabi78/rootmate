@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Alert,
+  Linking,
   StyleSheet,
   Switch,
   Text,
@@ -10,6 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { COLORS, FONTS, fs, lh, FONT_SIZE } from '../../constants';
 import { storage, DEFAULT_NOTIFICATION_TIMES } from '../../store/storage';
+import { josaI } from '../../utils/korean';
 import ProgressDots from '../../components/common/ProgressDots';
 import Button from '../../components/common/Button';
 import TimeStepper, { MORNING_RANGE, EVENING_RANGE } from '../../components/settings/TimeStepper';
@@ -45,9 +48,23 @@ export default function Step5() {
   const requestAndContinue = async () => {
     await storage.setNotificationTimes({ morning, evening, morningEnabled: morningOn, eveningEnabled: eveningOn });
     if (Notifications && (morningOn || eveningOn)) {
-      const { status } = await Notifications.requestPermissionsAsync();
-      if (status === 'granted') {
-        // TODO: scheduleInitialNotifications 구현 후 연결
+      // 최초 요청(아직 한 번도 묻지 않았거나, 이전에 '나중에'로 넘어가 다시 물을 수 있는 상태)만
+      // OS 시스템 팝업이 뜬다. 예전 설치에서 이미 거부해 다시 물을 수 없는 상태라면
+      // requestPermissionsAsync를 불러도 팝업 없이 조용히 거부로 끝나므로, 설정 화면으로 안내한다.
+      const current = await Notifications.getPermissionsAsync();
+      if (current.status !== 'granted') {
+        if (current.canAskAgain) {
+          await Notifications.requestPermissionsAsync();
+        } else {
+          Alert.alert(
+            '알림 권한이 꺼져 있어요',
+            '이 기기에서 이미 알림을 거부한 적이 있어요. 설정에서 알림을 허용해 주세요.',
+            [
+              { text: '나중에', style: 'cancel' },
+              { text: '설정으로 이동', onPress: () => Linking.openSettings() },
+            ],
+          );
+        }
       }
     }
     router.push('/onboarding/complete' as any);
@@ -72,7 +89,7 @@ export default function Step5() {
       <View style={styles.content}>
         <Text style={styles.heading}>
           {plantNickname
-            ? `${plantNickname}가 잘 자랄 수 있게\n제때 알려드릴게요.`
+            ? `${josaI(plantNickname)} 잘 자랄 수 있게\n제때 알려드릴게요.`
             : '제때 알려드릴게요.'}
         </Text>
         <Text style={styles.sub}>

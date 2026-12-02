@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Keyboard,
   KeyboardAvoidingView,
   Linking,
   Modal,
@@ -54,7 +55,7 @@ function Grad({ colors, style, children }: { colors: string[]; style?: any; chil
 }
 
 // ─── 에셋 ─────────────────────────────────────────────────────────
-import TopAppBar from '../components/common/TopAppBar';
+import TopAppBar, { HEADER_HEIGHT } from '../components/common/TopAppBar';
 import Button from '../components/common/Button';
 import { ArrowRightPixelIcon, CheckboxPixelIcon, CheckPixelIcon } from '../components/common/PixelIcons';
 import Wallpaper, { WALLPAPER_COLOR } from '../components/common/Wallpaper';
@@ -152,6 +153,15 @@ const offlineStyles = StyleSheet.create({
 
 function ChatInner() {
   const insets = useSafeAreaInsets();
+  // 키보드가 올라와 있으면 하단 안전 영역(홈 인디케이터) 여백은 필요 없음 (키보드가 그 자리를 덮음)
+  const [keyboardUp, setKeyboardUp] = useState(false);
+  useEffect(() => {
+    const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const a = Keyboard.addListener(showEvt, () => setKeyboardUp(true));
+    const b = Keyboard.addListener(hideEvt, () => setKeyboardUp(false));
+    return () => { a.remove(); b.remove(); };
+  }, []);
   const [phase, setPhase] = useState<Phase>('loading');
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputText, setInputText] = useState('');
@@ -906,7 +916,7 @@ function ChatInner() {
         <KeyboardAvoidingView
           style={styles.flex}
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-          keyboardVerticalOffset={0}
+          keyboardVerticalOffset={insets.top + HEADER_HEIGHT}   // 이 영역 위에 있는 상태바+헤더 높이만큼 (없으면 키보드가 입력창을 가림)
         >
           {/* 채팅 영역 */}
           <ScrollView
@@ -939,7 +949,7 @@ function ChatInner() {
           </ScrollView>
 
           {/* 하단 패널: 선택지 + 입력 행 (Figma: 흰 배경, 상단 2px 선) */}
-          <View style={[styles.bottomPanel, isEnded && styles.bottomPanelEnded, { paddingBottom: 16 + insets.bottom }]}>
+          <View style={[styles.bottomPanel, isEnded && styles.bottomPanelEnded, { paddingBottom: 16 + (keyboardUp ? 0 : insets.bottom) }]}>
             {/* 오늘 한 일 체크리스트 */}
             {phase === 'checklist' && (
               <View style={styles.choiceContainer}>

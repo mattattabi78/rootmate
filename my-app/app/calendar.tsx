@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Image,
   Modal,
+  PanResponder,
   useWindowDimensions,
   ScrollView,
   StyleSheet,
@@ -106,6 +107,20 @@ export default function CalendarScreen() {
     setMonth(nm); setYear(ny); loadRecordDays(ny, nm);
   };
 
+  // PanResponder는 한 번만 만들어지므로, 항상 최신 goToPrev/goToNext를 쓰도록 ref로 보관
+  const nav = useRef({ goToPrev, goToNext });
+  useEffect(() => { nav.current = { goToPrev, goToNext }; });
+  // 달력 영역을 좌우로 스와이프해도 월 이동 (화살표 버튼과 동일 동작). 세로 스크롤(앨범 탭 전환용 ScrollView)과
+  // 구분하기 위해 가로로 더 많이 움직였을 때만 반응하고, 짧은 탭 정도의 움직임은 무시
+  // eslint-disable-next-line react-hooks/refs
+  const [monthSwipe] = useState(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 16 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+    onPanResponderRelease: (_, g) => {
+      if (g.dx <= -SWIPE_MONTH_THRESHOLD) nav.current.goToNext();
+      else if (g.dx >= SWIPE_MONTH_THRESHOLD) nav.current.goToPrev();
+    },
+  }));
+
   const openDay = async (y: number, m: number, day: number) => {
     const dateStr = getDateStringForMonthDay(y, m, day);
     let record: DailyRecord | null = await storage.getDailyRecord(dateStr);
@@ -165,7 +180,7 @@ export default function CalendarScreen() {
           showsVerticalScrollIndicator={false}
         >
           {view === 'calendar' && (
-            <>
+            <View {...monthSwipe.panHandlers}>
               <View style={[styles.monthRow, { marginTop: 27 * f }]}>
                 <TouchableOpacity onPress={goToPrev} hitSlop={20}>
                   <View style={styles.chevronBox}><Chevron dir="left" /></View>
@@ -179,7 +194,7 @@ export default function CalendarScreen() {
                 year={year} month={month} today={today} f={f}
                 recordDays={recordDays} onDayPress={d => openDay(year, month, d)}
               />
-            </>
+            </View>
           )}
           {view === 'album' && (
             <AlbumList today={today} onDayPress={openDay} />
@@ -467,6 +482,7 @@ function AlbumList({ today, onDayPress }: {
 }
 
 // ─── 스타일 (수치는 Figma 402x874 프레임 기준) ─────────────────────
+const SWIPE_MONTH_THRESHOLD = 60;   // 이 거리 이상 좌우로 끌어야 월 이동 (살짝 스치는 탭은 무시)
 const GEN_SIZE = 160;   // 기록 팝업에서 사진으로 만든 캐릭터를 그리는 크기
 const CELL_H = 69.5;
 const CELL_MIN_H = ui(46);   // 날짜 원(40) + 물방울 뱃지가 들어가는 최소 칸 높이

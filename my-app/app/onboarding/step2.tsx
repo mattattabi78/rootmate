@@ -5,47 +5,34 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { COLORS, FONTS, PLANTS, PLANT_CODES, fs, lh, INPUT_H_LARGE, FONT_SIZE } from '../../constants';
+import { COLORS, FONTS, PLANTS, fs, lh, FONT_SIZE } from '../../constants';
 import { storage } from '../../store/storage';
 import PlantCharacter from '../../components/common/PlantCharacter';
 import { PlantType } from '../../constants/character';
 import ProgressDots from '../../components/common/ProgressDots';
 import Button from '../../components/common/Button';
-import EmojiText from '../../components/common/EmojiText';
-
-type Mode = 'code' | 'select';
 
 // 식물 선택 카드 안 캐릭터 (박스 가로 ≈ 108px). 박스 밖으로 나온 부분은 잘림
 const CARD_CHAR_WIDTH = 100;      // 캐릭터 캔버스 가로폭 (세로는 비율로 ×1.48)
 const CARD_CHAR_OFFSET_Y = -35;     // 캐릭터를 위(−)/아래(+)로 이동 (px)
 
+// 코드 입력 단계는 없애고, 식물을 바로 고르는 화면만 둠 (예전 "코드가 없으신가요?"를 눌렀을 때 나오던 화면이 기본)
 export default function Step2() {
-  const [mode, setMode] = useState<Mode>('code');
-  const [code, setCode] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const normalizedCode = code.trim().toUpperCase();
-  const resolvedId = PLANT_CODES[normalizedCode] ?? null;
-  const codeIsValid = resolvedId !== null;
-  const codeIsTyped = code.trim().length > 0;
-
-  const canGoNext =
-    mode === 'code' ? codeIsValid : selectedId !== null;
+  const canGoNext = selectedId !== null;
 
   const handleNext = async () => {
     if (!canGoNext) return;
     setLoading(true);
-    const plantId = mode === 'code' ? resolvedId! : selectedId!;
     await storage.savePlantData({
-      id: plantId,
-      code: mode === 'code' ? normalizedCode : undefined,
+      id: selectedId!,
       adoptedAt: new Date().toISOString(),
       nickname: '',
       growthStage: 'seed',
@@ -76,93 +63,38 @@ export default function Step2() {
           keyboardShouldPersistTaps="handled"
         >
           <Text style={styles.heading}>어떤 식물과{'\n'}함께할 건가요?</Text>
+          <Text style={styles.sub}>직접 식물을 선택해주세요.</Text>
 
-          {mode === 'code' ? (
-            <>
-              <Text style={styles.sub}>배송받은 씨앗 봉투 안에 코드가 있어요.</Text>
-
-              {/* 코드 입력 */}
-              <View
-                style={[
-                  styles.inputWrap,
-                  codeIsTyped && codeIsValid && styles.inputWrapValid,
-                  codeIsTyped && !codeIsValid && styles.inputWrapError,
-                ]}
+          <View style={styles.plantGrid}>
+            {Object.values(PLANTS).map((plant) => (
+              <TouchableOpacity
+                key={plant.id}
+                style={styles.plantItem}
+                onPress={() => setSelectedId(plant.id)}
+                activeOpacity={0.8}
               >
-                <TextInput
-                  style={styles.input}
-                  value={code}
-                  onChangeText={setCode}
-                  placeholder="예) BAS-001"
-                  placeholderTextColor={COLORS.textTertiary}
-                  autoCapitalize="characters"
-                  autoCorrect={false}
-                />
-              </View>
-
-              {/* 코드 피드백 */}
-              {codeIsTyped && codeIsValid && (
-                <EmojiText style={styles.feedbackValid}>
-                  {PLANTS[resolvedId!].name}이군요!
-                </EmojiText>
-              )}
-              {codeIsTyped && !codeIsValid && (
-                <Text style={styles.feedbackError}>
-                  코드를 다시 확인해주세요.
+                {/* 캐릭터 (배경·테두리 없음) */}
+                <View style={styles.plantCard}>
+                  {/* 박스 중앙에 배치 (이전 64의 2배). 세로 위치는 CARD_CHAR_OFFSET_Y로 조정 */}
+                  <View style={{ transform: [{ translateY: CARD_CHAR_OFFSET_Y }] }}>
+                    <PlantCharacter
+                      plantType={plant.id as PlantType}
+                      stage={1}
+                      expression="default"
+                      width={CARD_CHAR_WIDTH}
+                    />
+                  </View>
+                </View>
+                {/* 이름은 박스 아래 */}
+                <Text style={[
+                  styles.plantName,
+                  selectedId === plant.id && styles.plantNameSelected,
+                ]}>
+                  {plant.name}
                 </Text>
-              )}
-
-              {/* 직접 선택 링크 */}
-              <TouchableOpacity
-                onPress={() => setMode('select')}
-                style={styles.switchLink}
-              >
-                <Text style={styles.switchLinkText}>코드가 없으신가요?</Text>
               </TouchableOpacity>
-            </>
-          ) : (
-            <>
-              <Text style={styles.sub}>직접 식물을 선택해주세요.</Text>
-
-              <View style={styles.plantGrid}>
-                {Object.values(PLANTS).map((plant) => (
-                  <TouchableOpacity
-                    key={plant.id}
-                    style={styles.plantItem}
-                    onPress={() => setSelectedId(plant.id)}
-                    activeOpacity={0.8}
-                  >
-                    {/* 캐릭터 (배경·테두리 없음) */}
-                    <View style={styles.plantCard}>
-                      {/* 박스 중앙에 배치 (이전 64의 2배). 세로 위치는 CARD_CHAR_OFFSET_Y로 조정 */}
-                      <View style={{ transform: [{ translateY: CARD_CHAR_OFFSET_Y }] }}>
-                        <PlantCharacter
-                          plantType={plant.id as PlantType}
-                          stage={1}
-                          expression="default"
-                          width={CARD_CHAR_WIDTH}
-                        />
-                      </View>
-                    </View>
-                    {/* 이름은 박스 아래 */}
-                    <Text style={[
-                      styles.plantName,
-                      selectedId === plant.id && styles.plantNameSelected,
-                    ]}>
-                      {plant.name}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-
-              <TouchableOpacity
-                onPress={() => setMode('code')}
-                style={styles.switchLink}
-              >
-                <Text style={styles.switchLinkText}>코드로 입력하기</Text>
-              </TouchableOpacity>
-            </>
-          )}
+            ))}
+          </View>
         </ScrollView>
 
         <View style={styles.footer}>
@@ -206,39 +138,6 @@ const styles = StyleSheet.create({
     lineHeight: fs(22),
     textAlign: 'center',
     marginBottom: 32,
-  },
-  inputWrap: {
-    height: INPUT_H_LARGE,
-    backgroundColor: COLORS.inputBg,
-    borderWidth: 1,
-    borderColor: COLORS.inputBorder,
-    borderRadius: 10,
-    paddingHorizontal: 16,
-    justifyContent: 'center',
-  },
-  inputWrapValid: { borderColor: COLORS.inputBorderFocus, borderWidth: 1.5 },
-  inputWrapError: { borderColor: COLORS.inputBorderError, borderWidth: 1.5 },
-  input: { fontFamily: FONTS.bold, fontSize: fs(20), color: COLORS.textPrimary, textAlign: 'center' },
-  feedbackValid: {
-    fontFamily: FONTS.bold,
-    textAlign: 'center',
-    marginTop: 8,
-    fontSize: fs(FONT_SIZE.bodyL), lineHeight: lh(15),
-    color: COLORS.green,
-  },
-  feedbackError: {
-    fontFamily: FONTS.bold,
-    textAlign: 'center',
-    marginTop: 8,
-    fontSize: fs(FONT_SIZE.bodyL), lineHeight: lh(15),
-    color: COLORS.red,
-  },
-  switchLink: { marginTop: 20, alignSelf: 'center' },
-  switchLinkText: {
-    fontFamily: FONTS.medium,
-    fontSize: fs(FONT_SIZE.bodyL), lineHeight: lh(15),
-    color: COLORS.textTertiary,
-    textDecorationLine: 'underline',
   },
   plantGrid: {
     flexDirection: 'row',

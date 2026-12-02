@@ -22,8 +22,10 @@ function seededShuffle<T>(arr: T[], seed: number): T[] {
   return shuffled;
 }
 
-function replaceNickname(question: Question, plantNickname: string): string {
-  return question.text.replace('{plantNickname}', plantNickname);
+function replaceNickname(question: Question, plantNickname: string, month?: number): string {
+  let text = question.text.replace('{plantNickname}', plantNickname);
+  if (month != null) text = text.replace(/\{month\}/g, String(month));
+  return text;
 }
 
 export function getLongBreakQuestion(plantNickname: string): string {
@@ -45,12 +47,11 @@ export function getTodayQuestion(
   const dayOfWeek = kst.getUTCDay();
   const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
   const kstInstall = new Date(installDate.getTime() + 9 * 60 * 60 * 1000);
-  const installedMonths = Math.max(
-    0,
-    (year - kstInstall.getUTCFullYear()) * 12
-      + (month - (kstInstall.getUTCMonth() + 1))
-      - (dayOfMonth < kstInstall.getUTCDate() ? 1 : 0),
-  );
+  // 온보딩(설치)일로부터 지난 날수(달력일 기준). 말일 회고 질문("~월도 저와 함께했어요")은 그 달을
+  // 거의 함께하지 않은 신규 유저에게 나오면 어색하므로, 14일 미만이면 평소 질문으로 대체함
+  const installDay = Date.UTC(kstInstall.getUTCFullYear(), kstInstall.getUTCMonth(), kstInstall.getUTCDate());
+  const todayDay = Date.UTC(year, month - 1, dayOfMonth);
+  const daysSinceInstall = Math.round((todayDay - installDay) / (1000 * 60 * 60 * 24));
 
   const pickDeepQuestion = (questions: Question[]): string =>
     replaceNickname(questions[deepQuestionIndex % questions.length], plantNickname);
@@ -58,7 +59,7 @@ export function getTodayQuestion(
   if (month === 1 && dayOfMonth === 1) return replaceNickname(NEW_YEAR_QUESTION, plantNickname);
   if (month === 12 && dayOfMonth === 31) return replaceNickname(YEAR_END_QUESTION, plantNickname);
   if (dayOfMonth === 1) return replaceNickname(MONTHLY_START_QUESTION, plantNickname);
-  if (dayOfMonth === lastDay) return replaceNickname(MONTHLY_END_QUESTION, plantNickname);
+  if (dayOfMonth === lastDay && daysSinceInstall >= 14) return replaceNickname(MONTHLY_END_QUESTION, plantNickname, month);
 
   if (dayOfWeek === 0) {
     return replaceNickname(

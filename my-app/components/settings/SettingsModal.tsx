@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Alert,
   KeyboardAvoidingView,
+  Linking,
   Modal,
   Platform,
   ScrollView,
@@ -15,7 +17,7 @@ import {
 import Svg, { Path } from 'react-native-svg';
 import { COLORS, FONTS, fs, BTN_H, BTN_FONT, INPUT_H, INPUT_FONT, FONT_SIZE } from '../../constants';
 import { storage, DEFAULT_NOTIFICATION_TIMES, NotificationTimes } from '../../store/storage';
-import { applyNotificationSettings } from '../../utils/notifications';
+import { applyNotificationSettings, ensureNotificationPermission } from '../../utils/notifications';
 import Button from '../common/Button';
 import TimeStepper, { MORNING_RANGE, EVENING_RANGE } from './TimeStepper';
 
@@ -73,6 +75,24 @@ export default function SettingsModal({ visible, onClose, onSaved }: Props) {
 
   const patchTimes = (p: Partial<NotificationTimes>) =>
     setDraft(d => ({ ...d, times: { ...d.times, ...p } }));
+
+  // 알림 스위치를 켤 때: 이미 허용돼 있으면 바로 켜고, 아직 묻지 않았으면 OS 시스템 팝업을 띄우고,
+  // 이미 거부해서 다시 물을 수 없는 상태면 스위치는 그대로 두고(꺼진 채) 설정 화면으로 안내한다
+  const handleToggle = async (key: 'morningEnabled' | 'eveningEnabled', value: boolean) => {
+    if (!value) { patchTimes({ [key]: value }); return; }
+    if (await ensureNotificationPermission()) {
+      patchTimes({ [key]: value });
+      return;
+    }
+    Alert.alert(
+      '알림 권한이 꺼져 있어요',
+      '설정에서 알림을 허용해 주세요.',
+      [
+        { text: '나중에', style: 'cancel' },
+        { text: '설정으로 이동', onPress: () => Linking.openSettings() },
+      ],
+    );
+  };
 
   // 저장하지 않은 변경이 있으면 닫기 전에 확인 레이어를 띄움
   // (Alert.alert는 웹에서 아무 동작도 하지 않아서, 팝업 안에 직접 그린 레이어를 사용)
@@ -145,7 +165,7 @@ export default function SettingsModal({ visible, onClose, onSaved }: Props) {
                       <Text style={styles.boxTitle}>아침 알림</Text>
                       <Switch
                         value={draft.times.morningEnabled}
-                        onValueChange={v => patchTimes({ morningEnabled: v })}
+                        onValueChange={v => handleToggle('morningEnabled', v)}
                         trackColor={{ false: COLORS.tabTextOff, true: COLORS.lime }}
                         thumbColor={COLORS.outline}
                         accessibilityLabel="아침 알림"
@@ -163,7 +183,7 @@ export default function SettingsModal({ visible, onClose, onSaved }: Props) {
                       <Text style={styles.boxTitle}>저녁 알림</Text>
                       <Switch
                         value={draft.times.eveningEnabled}
-                        onValueChange={v => patchTimes({ eveningEnabled: v })}
+                        onValueChange={v => handleToggle('eveningEnabled', v)}
                         trackColor={{ false: COLORS.tabTextOff, true: COLORS.lime }}
                         thumbColor={COLORS.outline}
                         accessibilityLabel="저녁 알림"

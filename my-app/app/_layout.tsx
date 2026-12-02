@@ -50,5 +50,8 @@ export default function RootLayout() {
     return <View style={{ flex: 1, backgroundColor: COLORS.bg }} />;
   }
 
-  return <Stack screenOptions={{ headerShown: false, animation: 'none' }} />;
+  // gestureEnabled: false — 모든 화면 전환은 하단 탭바·헤더의 뒤로가기 버튼으로만 이루어짐(router.replace/back).
+  // iOS 기본 '화면 가장자리를 오른쪽으로 쓸어 뒤로가기' 제스처를 켜 두면, 도감 탭처럼 화면 자체에
+  // 좌우로 쓸어 넘기는 기능이 있는 화면에서 그 동작을 가로채 엉뚱하게 홈으로 돌아가는 문제가 있었음
+  return <Stack screenOptions={{ headerShown: false, animation: 'none', gestureEnabled: false }} />;
 }
