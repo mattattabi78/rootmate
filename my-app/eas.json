@@ -14,11 +14,18 @@
     "preview": {
       "distribution": "internal"
     },
+    "testflight": {
+      "extends": "production",
+      "env": {
+        "EXPO_PUBLIC_ENABLE_DEV_MENU": "1"
+      }
+    },
     "production": {
       "autoIncrement": true
     }
   },
   "submit": {
+    "testflight": {},
     "production": {}
   }
 }

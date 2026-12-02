@@ -37,7 +37,7 @@ import { useGrowthManager } from '../hooks/useGrowthManager';
 import { pickSubHeading } from '../constants/notifications';
 import { DevSection, DevSwitch, DevAction, DevOptions, DevLabel, DevInfo, DevInline } from '../components/dev/DevControls';
 import { getLocalDateString } from '../utils/date';
-import { setDevDayOfWeek, advanceDevDay, resetDevDateOffset, getDevAdjustedDate, getDevDateOffsetDays, setDevChatRounds, getDevChatRounds } from '../utils/devOverrides';
+import { DEV_MENU_ENABLED, setDevDayOfWeek, advanceDevDay, resetDevDateOffset, getDevAdjustedDate, getDevDateOffsetDays, setDevChatRounds, getDevChatRounds } from '../utils/devOverrides';
 import { refreshDailyNotifications } from '../utils/notifications';
 import { isSupportedTask, PLANT_TASKS, PLANT_INFO, getRandomNotification } from '../constants/plants';
 import * as Notifications from 'expo-notifications';
@@ -313,9 +313,14 @@ export default function HomeScreen() {
           onPress={interaction.onBackgroundPress}
         >
 
-        {/* 날짜 (길게 누르면 개발자 메뉴) */}
+        {/* 날짜 (개발자 메뉴를 열 수 있는 빌드에서만, 길게 누르면 열림). DEV_MENU_ENABLED 설명은 utils/devOverrides.ts 참고 —
+            App Store 심사·공개 출시용 빌드에는 노출되지 않음 */}
         <View style={styles.dateRow}>
-          <TouchableOpacity onLongPress={() => { storage.isMemoryEnabled().then(setMemoryEnabled); setDevMenuVisible(true); }} delayLongPress={1500} activeOpacity={1}>
+          <TouchableOpacity
+            onLongPress={DEV_MENU_ENABLED ? () => { storage.isMemoryEnabled().then(setMemoryEnabled); setDevMenuVisible(true); } : undefined}
+            delayLongPress={1500}
+            activeOpacity={1}
+          >
             <Text style={styles.date}>{formatDate(today)}</Text>
           </TouchableOpacity>
         </View>
@@ -388,8 +393,9 @@ export default function HomeScreen() {
 
       <BottomNavBar activeTab="home" />
 
-      {/* ─── 개발자 메뉴 (날짜를 1.5초 길게 누르면 열림): 박스·이모티콘 없이 글자와 여백, 섹션 사이 가는 구분선만 ───── */}
-      <Modal visible={devMenuVisible} transparent animationType="fade" onRequestClose={() => setDevMenuVisible(false)}>
+      {/* ─── 개발자 메뉴 (날짜를 1.5초 길게 누르면 열림): 박스·이모티콘 없이 글자와 여백, 섹션 사이 가는 구분선만.
+          DEV_MENU_ENABLED로 한 번 더 막아서(위 onLongPress도 막혀 있지만) App Store 제출 빌드에서는 어떤 경로로도 열리지 않게 함 ───── */}
+      <Modal visible={DEV_MENU_ENABLED && devMenuVisible} transparent animationType="fade" onRequestClose={() => setDevMenuVisible(false)}>
         {/* devMenuVisible이 true일 때만 내부 마운트 */}
         {devMenuVisible && <TouchableWithoutFeedback onPress={() => setDevMenuVisible(false)}>
           <View style={styles.devOverlay}>

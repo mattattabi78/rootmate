@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   KeyboardAvoidingView,
@@ -22,6 +22,7 @@ import Button from '../common/Button';
 import TimeStepper, { MORNING_RANGE, EVENING_RANGE } from './TimeStepper';
 
 const MAX_NAME = 10;
+const PRIVACY_POLICY_URL = 'https://fantasy-bedbug-2b5.notion.site/Rootmate-42a2fa099abf80259fffc390e1d85c1e?source=copy_link';
 
 interface Draft {
   userName: string;
@@ -94,12 +95,15 @@ export default function SettingsModal({ visible, onClose, onSaved }: Props) {
     );
   };
 
-  // 저장하지 않은 변경이 있으면 닫기 전에 확인 레이어를 띄움
+  // 저장하지 않은 변경이 있으면 닫기(또는 다른 화면으로 이동) 전에 확인 레이어를 띄움
   // (Alert.alert는 웹에서 아무 동작도 하지 않아서, 팝업 안에 직접 그린 레이어를 사용)
-  const requestClose = () => {
-    if (!dirty) { onClose(); return; }
+  const pendingLeave = useRef<(() => void) | null>(null);   // 확인 후 실행할 동작 (기본: 그냥 닫기)
+  const requestLeave = (after: () => void = onClose) => {
+    if (!dirty) { after(); return; }
+    pendingLeave.current = after;
     setConfirmExit(true);
   };
+  const requestClose = () => requestLeave();
 
   const handleSave = async () => {
     if (!dirty || !valid || saving) return;
@@ -196,6 +200,14 @@ export default function SettingsModal({ visible, onClose, onSaved }: Props) {
                       disabled={!draft.times.eveningEnabled}
                     />
                   </View>
+
+                  {/* 개인정보 처리방침: 앱 안이 아니라 외부 페이지(Notion)를 기본 브라우저(사파리)로 염 */}
+                  <TouchableOpacity
+                    onPress={() => Linking.openURL(PRIVACY_POLICY_URL)}
+                    style={styles.privacyLink}
+                  >
+                    <Text style={styles.privacyLinkText}>개인정보 처리방침</Text>
+                  </TouchableOpacity>
                 </ScrollView>
 
                 {/* 저장 */}
@@ -224,7 +236,7 @@ export default function SettingsModal({ visible, onClose, onSaved }: Props) {
                         </TouchableOpacity>
                         <TouchableOpacity
                           style={[styles.confirmBtn, styles.confirmBtnLeave]}
-                          onPress={() => { setConfirmExit(false); onClose(); }}
+                          onPress={() => { setConfirmExit(false); (pendingLeave.current ?? onClose)(); }}
                           activeOpacity={0.8}
                         >
                           <Text style={[styles.confirmBtnText, styles.confirmBtnLeaveText]}>나가기</Text>
@@ -318,6 +330,13 @@ const styles = StyleSheet.create({
   boxHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   // "내 이름"·"식물 이름"(fieldLabel)과 같은 글자 스타일
   boxTitle: { fontFamily: FONTS.bold, fontSize: fs(FONT_SIZE.body), lineHeight: fs(18), color: COLORS.textSecondary },
+  privacyLink: { marginTop: 16, alignSelf: 'center' },
+  privacyLinkText: {
+    fontFamily: FONTS.medium,
+    fontSize: fs(FONT_SIZE.body), lineHeight: fs(18),
+    color: COLORS.textTertiary,
+    textDecorationLine: 'underline',
+  },
   footer: { paddingHorizontal: 20, paddingBottom: 20, paddingTop: 4 },
 
   // 나가기 확인 레이어 (팝업 위에 겹침)

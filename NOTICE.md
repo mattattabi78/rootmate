@@ -84,7 +84,7 @@ rootmate/
 |---|---|---|
 | 상단 헤더 (`TopAppBar`) | ✅ | 라임 헤더, 우측 `D+N`(식물을 키운 일수) 배지 → 연속 관리 화면, 옆의 톱니바퀴 → 설정 팝업 |
 | 하단 탭 (`BottomNavBar`) | ✅ | Home / Record / Collection / Chat 4개를 같은 폭으로 배치 |
-| 설정 팝업 (`SettingsModal`) | ✅ | 내 이름·식물 이름 변경, 아침/저녁 알림 켜기·시간 설정. 저장 버튼을 눌러야 반영, 저장 없이 닫으면 확인 레이어 표시. 알림을 켜는 순간 권한 확인(처음이면 OS 팝업, 이미 거부했으면 스위치는 꺼진 채 설정 이동 안내) |
+| 설정 팝업 (`SettingsModal`) | ✅ | 내 이름·식물 이름 변경, 아침/저녁 알림 켜기·시간 설정, 개인정보 처리방침 링크(외부 Notion 페이지, 기본 브라우저로 염). 저장 버튼을 눌러야 반영, 저장 없이 닫으면 확인 레이어 표시. 알림을 켜는 순간 권한 확인(처음이면 OS 팝업, 이미 거부했으면 스위치는 꺼진 채 설정 이동 안내) |
 
 ### 4.2 온보딩 (`app/onboarding/`)
 
@@ -112,6 +112,7 @@ rootmate/
 - 캐릭터 얼굴은 눈이 불규칙하게 깜빡이고(홈에서만 움직임) 상황에 따라 표정이 바뀜 (9종, §4.8)
 - 작은 화면(iPhone SE 등): 기준은 iPhone 16(Figma 그대로). 그보다 짧은 화면에서만 날짜·캐릭터·대사·버튼 간격과 헤더·탭바 높이를 압축하고 글자는 `fs()`로 같은 비율만 줄임 (`utils/layout.ts`, `constants/typography.ts`)
 - 개발자 메뉴: 날짜를 1.5초 길게 누르면 열림. 박스·이모티콘 없이 글자와 섹션 구분선으로 구성 (`components/dev/DevControls.tsx`). 데이터 삭제·초기화, 알림 테스트, **연속 관리 화면 열기**, **캐릭터 종류·표정·단계 전환**, 오늘 task 완료 초기화, 날짜 시뮬레이션, 채팅 라운드 수, **대화 기억 켜기/끄기**
+  - **배포 빌드에서는 기본적으로 열리지 않음(2026-12)**: 날짜 길게 누르기와 모달 둘 다 `DEV_MENU_ENABLED`(`utils/devOverrides.ts`)로 막음. `__DEV__`는 TestFlight·App Store 빌드 모두에서 false라 TestFlight 자체 QA가 막혀버리는 문제가 있어서, `EXPO_PUBLIC_ENABLE_DEV_MENU=1`이 설정된 빌드에서도 열리게 함. `eas.json`의 `testflight` 프로필(production을 상속 + 이 값만 추가)로 빌드하면 팀 QA용으로 열려 있고, **App Store에 실제 제출·공개하는 빌드는 반드시 `production` 프로필로 새로 빌드**해서 이 값 없이 올려야 개발자 메뉴가 완전히 빠짐.
 
 ### 4.4 채팅 (`chat.tsx`)
 
@@ -470,7 +471,7 @@ npx expo start
 | `my-app/services/api/questionPool.ts` | 오늘의 질문 선택 로직 |
 | `my-app/app/chat.tsx` | 채팅 흐름 전체 |
 | `my-app/app/index.tsx` | 홈 화면 + 개발자 메뉴 |
-| `my-app/components/settings/SettingsModal.tsx` | 설정 팝업 |
+| `my-app/components/settings/SettingsModal.tsx` | 설정 팝업 (개인정보 처리방침 외부 링크 포함) |
 | `my-app/constants/questions.ts` | 질문 (QUESTIONS.md와 동기화) |
 | `my-app/constants/plants.ts` | 식물 정보, task 정의, 도감 카드 문구 |
 | `my-app/constants/plantGuide.ts` | 도감 상세 탭 본문 (식물별·탭별) |
