@@ -408,7 +408,7 @@ export default function HomeScreen() {
                   </TouchableOpacity>
                 </View>
 
-                <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.devBody}>
+                <ScrollView style={styles.devScroll} showsVerticalScrollIndicator={false} contentContainerStyle={styles.devBody}>
                   <DevSection title="데이터" first>
                     <DevAction label="오늘 기록만 삭제" sub="채팅 흐름 다시 테스트" onPress={handleClearToday} />
                     <DevAction label="전체 초기화" sub="온보딩부터 다시 시작" onPress={handleResetAll} danger />
@@ -556,6 +556,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24, paddingTop: 22, maxHeight: '85%',
   },
   devHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 18 },
+  // devSheet의 maxHeight('85%') 안에서 실제로 스크롤되려면 ScrollView 자신도 그 높이로 줄어들어야 함.
+  // flexShrink를 안 주면 ScrollView가 내용 전체 높이로 측정돼 스크롤할 여유 공간이 생기지 않음
+  devScroll: { flexShrink: 1 },
   devTitle: { fontFamily: FONTS.bold, fontSize: fs(20), lineHeight: fs(28), color: COLORS.outline },
   devClose: { fontFamily: FONTS.bold, fontSize: fs(FONT_SIZE.bodyL), lineHeight: fs(22), color: COLORS.green },
   devBody: { gap: 14, paddingBottom: 40 },

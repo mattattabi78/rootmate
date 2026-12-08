@@ -65,6 +65,19 @@ interface ChatMessage {
   text: string;
 }
 
+// API 호출이 실패했을 때(모델 장애 등) 쓰는 대체 응답. 식물마다 정해진 말투(바질·토마토는 반말,
+// 메리골드는 해요체)를 그대로 따르지 않으면, 실패할 때만 그 식물이 갑자기 존댓말을 쓰는 것처럼 보임
+const FALLBACK_RESPONSES: Record<AppPlantType, string[]> = {
+  basil: ['그렇구나. 잘 들었어', '그런 날도 있지. 오늘도 수고했어', '말해줘서 고마워', '그래, 알겠어'],
+  tomato: ['그렇구나! 오늘도 잘했어', '말해줘서 고마워! 오늘도 애썼다', '그런 날도 있지, 괜찮아', '잘 들었어, 고마워'],
+  marigold: [
+    '그렇군요. 오늘도 수고 많았어요',
+    '그렇게 느꼈군요. 오늘도 잘 하고 있어요',
+    '그 말 듣고 마음이 조금 가볍게 느껴졌어요',
+    '잘 들어뒀어요. 그 마음도 충분히 중요해요',
+  ],
+};
+
 export async function generatePlantResponse(
   userAnswer: string,
   _plantNickname: string,
@@ -91,12 +104,7 @@ export async function generatePlantResponse(
         isObservationReply,
       );
     }
-    const responses = [
-      '그렇군요. 오늘도 잘 하셨어요 🌿',
-      '말해줘서 고마워요. 잘 들었어요 🌱',
-      '그런 날도 있어요. 괜찮아요 🌿',
-      '오늘도 함께해줘서 고마워요 🌱',
-    ];
+    const responses = FALLBACK_RESPONSES[getSafePlantType(plantType)];
     return {
       text: responses[Math.floor(Math.random() * responses.length)],
       shouldContinue: false,
@@ -104,12 +112,7 @@ export async function generatePlantResponse(
     };
   } catch (error) {
     console.warn('generatePlantResponse fallback:', error);
-    const fallbackResponses = [
-      '그렇군요. 잘 들었어요. 오늘도 수고 많았어요 🌿',
-      '그렇게 느꼈군요. 오늘도 잘 해내고 있어요 🌱',
-      '그 말 듣고 마음이 조금 가볍게 느껴졌어요. 고마워요 🌿',
-      '잘 들어뒀어요. 그 마음도 충분히 중요해요 🌱',
-    ];
+    const fallbackResponses = FALLBACK_RESPONSES[getSafePlantType(plantType)];
     return {
       text: fallbackResponses[Math.floor(Math.random() * fallbackResponses.length)],
       shouldContinue: false,
