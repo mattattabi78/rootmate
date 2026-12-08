@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Modal,
   NativeScrollEvent,
   NativeSyntheticEvent,
   ScrollView,
@@ -48,6 +49,15 @@ function CardIcon({ tab, title, index }: { tab: 'info' | 'growth' | 'tips'; titl
   return <SparklePixelIcon color={PALETTE[(index + 2) % PALETTE.length]} size={18} />;
 }
 
+// '더보기' 팝업 안 각 섹션 제목 옆 아이콘 (헤딩 단어로 선택)
+function DetailSectionIcon({ heading }: { heading: string }) {
+  if (heading.includes('심는 방법')) return <PlusPixelIcon color={C.green} size={16} />;
+  if (heading.includes('물')) return <ActionIcon kind="water" height={16} />;
+  if (heading.includes('실수')) return <SparklePixelIcon color={C.coral} size={16} />;
+  if (heading.includes('참고')) return <SparklePixelIcon color={C.pink} size={16} />;
+  return <SparklePixelIcon color={C.green} size={16} />;
+}
+
 type DetailTab = 'info' | 'growth' | 'tips';
 const TABS: { key: DetailTab; label: string }[] = [
   { key: 'info',   label: '기본 정보' },
@@ -64,6 +74,7 @@ interface Props {
 // 도감 상세 본문 (Figma 402x874 기준, 본문은 헤더 아래 y=69부터)
 export default function PlantDetailView({ plantType, onScrollY }: Props) {
   const [tab, setTab] = useState<DetailTab>('info');
+  const [moreDetailCard, setMoreDetailCard] = useState<GuideCard | null>(null);
   const info = PLANT_INFO[plantType];
   if (!info) return null;
 
@@ -110,26 +121,64 @@ export default function PlantDetailView({ plantType, onScrollY }: Props) {
 
       {/* 카드 목록 */}
       <View style={styles.cardList}>
-        {cards.map(({ title, body, extra }, i) => (
-          <View key={`${title}-${i}`} style={styles.card}>
-            <View style={styles.cardHead}>
-              <CardIcon tab={tab} title={title} index={i} />
-              <Text style={styles.cardTitle}>{title}</Text>
-            </View>
-            <View style={styles.cardDivider} />
-            <Text style={styles.cardBody}>{body}</Text>
-            {extra && (
-              <View style={styles.extra}>
-                <View style={styles.extraHead}>
-                  <View style={styles.extraPill}><Text style={styles.extraPillText}>{extra.label}</Text></View>
-                  <Text style={styles.extraTitle}>{extra.title}</Text>
-                </View>
-                <Text style={styles.cardBody}>{extra.body}</Text>
+        {cards.map((card, i) => {
+          const { title, body, extra, detail } = card;
+          return (
+            <View key={`${title}-${i}`} style={styles.card}>
+              <View style={styles.cardHead}>
+                <CardIcon tab={tab} title={title} index={i} />
+                <Text style={styles.cardTitle}>{title}</Text>
+                {detail && (
+                  <TouchableOpacity
+                    onPress={() => setMoreDetailCard(card)}
+                    hitSlop={8}
+                    style={styles.moreBtn}
+                  >
+                    <Text style={styles.moreBtnText}>더보기</Text>
+                  </TouchableOpacity>
+                )}
               </View>
-            )}
-          </View>
-        ))}
+              <View style={styles.cardDivider} />
+              <Text style={styles.cardBody}>{body}</Text>
+              {extra && (
+                <View style={styles.extra}>
+                  <View style={styles.extraHead}>
+                    <View style={styles.extraPill}><Text style={styles.extraPillText}>{extra.label}</Text></View>
+                    <Text style={styles.extraTitle}>{extra.title}</Text>
+                  </View>
+                  <Text style={styles.cardBody}>{extra.body}</Text>
+                </View>
+              )}
+            </View>
+          );
+        })}
       </View>
+
+      {/* '더보기' 팝업: 씨앗 심는 법 등 상세 안내 */}
+      <Modal visible={moreDetailCard != null} transparent animationType="fade" onRequestClose={() => setMoreDetailCard(null)}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalSheet}>
+            <View style={styles.modalHead}>
+              <Text style={styles.modalTitle}>{moreDetailCard?.title}</Text>
+              <TouchableOpacity onPress={() => setMoreDetailCard(null)} hitSlop={12}>
+                <Text style={styles.modalClose}>닫기</Text>
+              </TouchableOpacity>
+            </View>
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.modalBody}>
+              {moreDetailCard?.detail?.map((section, i) => (
+                <View key={i} style={i > 0 ? styles.modalSection : undefined}>
+                  {i > 0 && <View style={styles.modalSectionDivider} />}
+                  <View style={styles.modalSectionHead}>
+                    <DetailSectionIcon heading={section.heading} />
+                    <Text style={styles.modalSectionHeading}>{section.heading}</Text>
+                  </View>
+                  <Text style={styles.modalSectionBody}>{section.body}</Text>
+                </View>
+              ))}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
@@ -168,7 +217,9 @@ const styles = StyleSheet.create({
   // 제목과 본문 사이 구분선
   cardDivider: { height: 1, backgroundColor: COLORS.line, marginTop: 4, marginBottom: 6 },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  cardTitle: { fontFamily: FONTS.medium, fontSize: fs(FONT_SIZE.bodyL), lineHeight: fs(23), color: '#000' },
+  cardTitle: { flex: 1, fontFamily: FONTS.medium, fontSize: fs(FONT_SIZE.bodyL), lineHeight: fs(23), color: '#000' },
+  moreBtn: { paddingVertical: 2, paddingHorizontal: 6 },
+  moreBtnText: { fontFamily: FONTS.medium, fontSize: fs(FONT_SIZE.caption), color: COLORS.textTertiary, textDecorationLine: 'underline' },
   // 선택 내용(예: 키친타월 발아법): 점선 위 간격 + 알약 라벨 + 소제목, 본문은 같은 크기
   extra: { marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: COLORS.line, borderStyle: 'dashed' },
   extraHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2 },
@@ -176,4 +227,21 @@ const styles = StyleSheet.create({
   extraPillText: { fontFamily: FONTS.bold, fontSize: fs(FONT_SIZE.caption), lineHeight: fs(15), color: COLORS.borderDark },
   extraTitle: { fontFamily: FONTS.bold, fontSize: fs(FONT_SIZE.body), lineHeight: fs(23), color: '#000' },
   cardBody: { fontFamily: FONTS.medium, fontSize: fs(FONT_SIZE.body), lineHeight: fs(23), color: '#000' },
+
+  // '더보기' 팝업
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center', padding: 24 },
+  modalSheet: {
+    width: '100%', maxWidth: 360, maxHeight: '80%',
+    backgroundColor: COLORS.bg, borderRadius: 14, borderWidth: 1.5, borderColor: COLORS.borderDark,
+    paddingHorizontal: 20, paddingTop: 20, paddingBottom: 16,
+  },
+  modalHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
+  modalTitle: { flex: 1, fontFamily: FONTS.bold, fontSize: fs(FONT_SIZE.title), color: COLORS.pine },
+  modalClose: { fontFamily: FONTS.bold, fontSize: fs(FONT_SIZE.bodyL), color: COLORS.green },
+  modalBody: { paddingBottom: 8 },
+  modalSection: { marginTop: 16 },
+  modalSectionDivider: { height: 1, backgroundColor: COLORS.line, marginBottom: 16 },
+  modalSectionHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 },
+  modalSectionHeading: { fontFamily: FONTS.bold, fontSize: fs(FONT_SIZE.body), color: COLORS.forest },
+  modalSectionBody: { fontFamily: FONTS.medium, fontSize: fs(FONT_SIZE.body), lineHeight: fs(21), color: '#000' },
 });

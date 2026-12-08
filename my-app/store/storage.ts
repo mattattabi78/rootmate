@@ -52,6 +52,9 @@ export const KEYS = {
   GROWN_SINCE:            '@plant/grown_since',
   GENERATED_PLANT_HISTORY: '@plant/generated_plant_history',   // [{ date, uri, facePos }] — 사진으로 만든 캐릭터를 만든 날짜별 기록 (Record 팝업에서 그날의 캐릭터를 보여주는 데 사용)
   DEFERRED_TASKS:         '@plant/deferred_tasks',   // { 'YYYY-MM-DD': taskId[] } — 못 해서 다음 날로 넘긴 task
+  SEED_PROMPT_DISMISSED_DATE: '@plant/seed_prompt_dismissed_date',   // 'YYYY-MM-DD' — 오늘 "씨앗 심었나요?" 팝업을 넘긴 날 (하루에 한 번만 자동으로 뜨게 함)
+  SEED_PROMPT_JUMP_TO_DATE:   '@plant/seed_prompt_jump_to_date',     // 채팅에서 '지금 심기'를 누르면 true로 저장, 홈에서 한 번 읽고 바로 지움(소모성 플래그)
+  TAB_GUIDE_SHOWN:            '@plant/tab_guide_shown',              // 하단 탭 안내 팝업을 한 번 봤는지 (온보딩 직후 1회만 자동으로 띄움)
 };
 
 /** 알림 시간 (자정부터의 분). 기본: 아침 오전 9시, 저녁 오후 9시 */
@@ -81,6 +84,12 @@ export const storage = {
     const val = await AsyncStorage.getItem(KEYS.ONBOARDING_STEP);
     return val ? parseInt(val, 10) : null;
   },
+  async isTabGuideShown(): Promise<boolean> {
+    return (await AsyncStorage.getItem(KEYS.TAB_GUIDE_SHOWN)) === 'true';
+  },
+  async markTabGuideShown(): Promise<void> {
+    await AsyncStorage.setItem(KEYS.TAB_GUIDE_SHOWN, 'true');
+  },
 
   // 유저
   async saveNickname(nickname: string): Promise<void> {
@@ -93,8 +102,9 @@ export const storage = {
   // 식물
   async savePlantData(data: PlantData): Promise<void> {
     await AsyncStorage.setItem(KEYS.PLANT_DATA, JSON.stringify(data));
-    // 도감 컬러 표시용: 키운 적 있는 식물 종류 누적
-    if (data.id) {
+    // 도감 컬러 표시용: 키운 적 있는 식물 종류 누적. adoptedAt(씨앗 심음 확정)이 없으면 아직 '키운 적
+    // 없음' 상태이므로, 선택만 하고 심지 않은 식물이 도감에서 잠금 해제로 보이지 않게 함께 체크
+    if (data.id && data.adoptedAt) {
       const grown = await storage.getGrownPlants();
       if (!grown.includes(data.id)) {
         await AsyncStorage.setItem(KEYS.GROWN_PLANTS, JSON.stringify([...grown, data.id]));
@@ -102,7 +112,7 @@ export const storage = {
       // 도감에 표시할 '키우기 시작한 날' (식물별 처음 키운 날, 한 번만 기록)
       const since = await storage.getGrownSince();
       if (!since[data.id]) {
-        await AsyncStorage.setItem(KEYS.GROWN_SINCE, JSON.stringify({ ...since, [data.id]: data.adoptedAt ?? new Date().toISOString() }));
+        await AsyncStorage.setItem(KEYS.GROWN_SINCE, JSON.stringify({ ...since, [data.id]: data.adoptedAt }));
       }
     }
   },
@@ -118,13 +128,13 @@ export const storage = {
       return {};
     }
   },
-  /** 키운 적 있는 식물 id 목록 (현재 키우는 식물 포함) */
+  /** 키운 적 있는 식물 id 목록 (지금 키우는 식물은 씨앗 심음이 확정된 경우만 포함) */
   async getGrownPlants(): Promise<string[]> {
     try {
       const raw = await AsyncStorage.getItem(KEYS.GROWN_PLANTS);
       const list: string[] = raw ? JSON.parse(raw) : [];
       const current = await storage.getPlantData();
-      return current?.id && !list.includes(current.id) ? [...list, current.id] : list;
+      return current?.id && current.adoptedAt && !list.includes(current.id) ? [...list, current.id] : list;
     } catch {
       return [];
     }
@@ -137,6 +147,26 @@ export const storage = {
     const current = await storage.getPlantData();
     if (!current) return;
     await storage.savePlantData({ ...current, ...partial });
+  },
+
+  // 씨앗 심음 확정 (홈 "씨앗 심었나요?" 팝업에서 날짜를 고르면 호출)
+  async confirmPlanted(dateIso: string): Promise<void> {
+    await storage.updatePlantData({ adoptedAt: dateIso });
+  },
+  async getSeedPromptDismissedDate(): Promise<string | null> {
+    return AsyncStorage.getItem(KEYS.SEED_PROMPT_DISMISSED_DATE);
+  },
+  async setSeedPromptDismissedDate(date: string): Promise<void> {
+    await AsyncStorage.setItem(KEYS.SEED_PROMPT_DISMISSED_DATE, date);
+  },
+  // 채팅에서 '지금 심기'를 누르고 홈으로 돌아갈 때 세움 → 홈에서 한 번 읽어 날짜 선택 단계를 바로 열고 지움
+  async setSeedPromptJumpToDate(value: boolean): Promise<void> {
+    await AsyncStorage.setItem(KEYS.SEED_PROMPT_JUMP_TO_DATE, value ? '1' : '0');
+  },
+  async takeSeedPromptJumpToDate(): Promise<boolean> {
+    const val = await AsyncStorage.getItem(KEYS.SEED_PROMPT_JUMP_TO_DATE);
+    if (val === '1') await AsyncStorage.removeItem(KEYS.SEED_PROMPT_JUMP_TO_DATE);
+    return val === '1';
   },
 
   // 씨앗

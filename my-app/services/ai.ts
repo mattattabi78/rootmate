@@ -20,8 +20,20 @@ function getSafePlantType(plantType: unknown): AppPlantType {
   return isPlantType(plantType) ? plantType : 'tomato';
 }
 
-function buildQuestionFallback(questionBase: string): string {
-  return questionBase.trim() || '오늘의 마음을 들려줄래?';
+// AI 호출 실패 시 쓰는 질문 말투 변환 기본값. 원문 질문(constants/questions.ts, 해요체)을
+// 그대로 보여주면 바질·방울토마토(반말 페르소나)인데도 존댓말로 나가므로, 식물별 말투에 맞는
+// 질문으로 바꿔서 보여준다 (FALLBACK_RESPONSES와 같은 방식). "요즘 잘 지내?"류의 오래 알고 지낸
+// 사이를 전제하는 문구는 신규 유저에게도 그대로 나갈 수 있어 넣지 않음 — 하루 단위로 물어도 어색하지
+// 않은 문구만 둠
+const FALLBACK_QUESTIONS: Record<AppPlantType, string[]> = {
+  basil: ['오늘 하루 어땠어?', '오늘 기분은 좀 어때?', '오늘 무슨 일 있었어?'],
+  tomato: ['오늘 하루 어땠어?', '오늘 기분 어때? 궁금해!', '오늘 무슨 일 있었어? 듣고 싶어!'],
+  marigold: ['오늘 하루 어땠어요?', '오늘 기분은 좀 어때요?', '오늘 무슨 일 있었어요?'],
+};
+
+function buildQuestionFallback(plantType: AppPlantType): string {
+  const pool = FALLBACK_QUESTIONS[plantType];
+  return pool[Math.floor(Math.random() * pool.length)];
 }
 
 export async function generateQuestion(
@@ -33,13 +45,13 @@ export async function generateQuestion(
   memorySummaries: MemorySummaryInput[] = [],
 ): Promise<string> {
   const safeType = getSafePlantType(plantType);
-  if (!plantType) return buildQuestionFallback(questionBase);
+  if (!plantType) return questionBase.trim() || buildQuestionFallback(safeType);
 
   try {
     if (!questionBase.trim()) {
       return await generatePlantQuote(
         PLANT_TYPE_MAP[safeType],
-        buildQuestionFallback(''),
+        buildQuestionFallback(safeType),
         category,
         memorySummaries,
       );
@@ -47,7 +59,7 @@ export async function generateQuestion(
     return await generatePlantQuote(PLANT_TYPE_MAP[safeType], questionBase, category, memorySummaries);
   } catch (error) {
     console.warn('generateQuestion fallback:', error);
-    return buildQuestionFallback(questionBase);
+    return buildQuestionFallback(safeType);
   }
 }
 

@@ -29,7 +29,7 @@ import {
   recordTaskCompletion, getTodayCompletedTaskIds,
 } from '../store/growthStore';
 import { storage, DailyRecord, MemorySummary } from '../store/storage';
-import { isSupportedTask, isTaskDueFor, isObservationDue, PlantTask, PLANT_TASKS } from '../constants/plants';
+import { isSupportedTask, isTaskDueFor, isObservationDue, isPhotoTaskDue, isSunlightTaskBlocked, PlantTask, PLANT_TASKS } from '../constants/plants';
 import { getPlantMessages, getTaskChoices, getChecklistLabel, formatClock, FollowupKind } from '../constants/chatMessages';
 import { generateQuestion, generatePlantResponse, summarizePlantConversation, generatePlantCharacterFromPhoto, PlantFacePosition } from '../services/ai';
 import { reconstructDayChat } from '../utils/chatHistory';
@@ -233,11 +233,13 @@ function ChatInner() {
       if (!isSupportedTask(t.id)) return false;
       // 어제 못해서 넘어온 task는 요일·주기 조건과 상관없이 오늘 목록에 포함 (이미 했거나 한 번만 하는 task를 끝낸 경우는 제외)
       if (deferredIds.includes(t.id) && !alreadyDoneToday.includes(t.id) && !(t.oneTime && completedTasks.some(e => e.taskId === t.id))) return true;
-      if (t.id === 'sunlight' && observationDay) return false;
+      if (t.id === 'sunlight' && (observationDay || isSunlightTaskBlocked(pType, plantedAt, todayStr))) return false;
       if (t.id === 'observe' && !observationDue) return false;
       if (t.oneTime && completedTasks.some(entry => entry.taskId === t.id)) return false;
       if (alreadyDoneToday.includes(t.id)) return false;
-      if (t.daysOfWeek && !t.daysOfWeek.includes(kstDow)) return false;
+      if (t.id === 'photo') {
+        if (!isPhotoTaskDue(plantedAt, todayStr)) return false;
+      } else if (t.daysOfWeek && !t.daysOfWeek.includes(kstDow)) return false;
       if (
         (t.id === 'water' || t.id === 'sunlight' || t.id === 'observe') &&
         !isTaskDueFor(pType, t, plantedAt, completedTasks, todayStr)
@@ -328,6 +330,26 @@ function ChatInner() {
       if (savedPlant) {
         setGeneratedPlantUri(savedPlant.uri);
         setGeneratedFacePos(savedPlant.facePos);
+      }
+
+      // 씨앗 심음이 아직 확정 안 됐으면(adoptedAt 없음) 물주기 등을 할 수 있는 상태가 아니므로
+      // 평소 체크리스트·질문 흐름을 시작하지 않고 바로 안내만 띄움
+      if (!plantData?.adoptedAt) {
+        Alert.alert(
+          '아직 심지 않았어요',
+          '씨앗을 심어야 시작할 수 있어요.',
+          [
+            { text: '확인', style: 'cancel', onPress: () => (router.canGoBack() ? router.back() : router.replace('/' as any)) },
+            {
+              text: '지금 심기',
+              onPress: async () => {
+                await storage.setSeedPromptJumpToDate(true);
+                router.replace('/' as any);
+              },
+            },
+          ],
+        );
+        return;
       }
 
       const pNick = plantData?.nickname ?? '식물';

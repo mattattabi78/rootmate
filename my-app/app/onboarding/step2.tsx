@@ -31,9 +31,10 @@ export default function Step2() {
   const handleNext = async () => {
     if (!canGoNext) return;
     setLoading(true);
+    // adoptedAt(심은 날)은 여기서 바로 정하지 않음 — 캐릭터를 고른 순간이 실제로 흙에 씨앗을
+    // 심은 순간이라는 보장이 없어서, 홈 화면에서 따로 "씨앗 심었나요?" 확인을 거쳐 채워짐
     await storage.savePlantData({
       id: selectedId!,
-      adoptedAt: new Date().toISOString(),
       nickname: '',
       growthStage: 'seed',
     });

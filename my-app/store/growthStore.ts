@@ -61,6 +61,18 @@ export function getOrInitGrowthState(
   });
 }
 
+// 씨앗 심음이 확정되기 전에도 홈 화면이 마운트되면서 getOrInitGrowthState가 임시 plantedAt(마운트 시각)으로
+// 먼저 초기화될 수 있음. getOrInitGrowthState는 이미 있는 상태는 절대 덮어쓰지 않으므로, 사용자가 실제
+// 심은 날짜를 확정할 때는 이 함수로 plantedAt을 명시적으로 고쳐써야 함
+export function updateGrowthPlantedAt(plantedAt: string): Promise<void> {
+  return serialized(async () => {
+    const state = await loadGrowthState();
+    if (!state) return;
+    state.plantedAt = plantedAt;
+    await saveGrowthState(state);
+  });
+}
+
 // ─── Task 완료 기록 ───────────────────────────────────────────────
 
 export function recordTaskCompletion(taskId: string): Promise<void> {

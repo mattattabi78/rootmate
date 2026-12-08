@@ -24,7 +24,9 @@ export interface Plant {
 export interface PlantData {
   id: string;
   code?: string;
-  adoptedAt: string;
+  // 실제로 씨앗을 심은 날짜. 온보딩에서 캐릭터만 고른 시점엔 비어 있고, 사용자가 홈에서
+  // "심었어요"를 확정할 때만 채워진다 (이 값의 유무가 곧 "심었는지 여부")
+  adoptedAt?: string;
   nickname: string;
   growthStage: 'seed' | 'sprout' | 'growing' | 'done';
   photoUri?: string;
@@ -62,6 +64,41 @@ export function isSupportedTask(taskId: TaskId): boolean {
 
 /** 사진 찍는 요일 (0=일 … 6=토): 수·토. 이 날에는 관찰하기를 생략한다 */
 export const PHOTO_DAYS = [3, 6];
+
+// 심은 지 이만큼은 지나야 '사진 찍기'가 뜸. 요일만 보고 띄우면 하필 심은 날이 수·토일 때
+// 아직 아무것도 안 자란 당일에 바로 "나 많이 컸을걸" 사진 요청이 뜨는 문제가 있었음
+export const PHOTO_MIN_DAYS = 7;
+
+/** 사진 찍기 task가 오늘 뜨는 날인지: 요일(수·토) 조건과 심은 지 최소 경과일 조건을 모두 만족해야 함 */
+export function isPhotoTaskDue(
+  plantedAt: string,
+  today = getLocalDateString(getDevAdjustedDate()),
+): boolean {
+  const dow = new Date(`${today}T00:00:00`).getDay();
+  if (!PHOTO_DAYS.includes(dow)) return false;
+  const plantedDay = getLocalDateString(new Date(plantedAt));
+  const diffDays = Math.round(
+    (new Date(`${today}T00:00:00`).getTime() - new Date(`${plantedDay}T00:00:00`).getTime()) / 86400000,
+  );
+  return diffDays >= PHOTO_MIN_DAYS;
+}
+
+// 방울토마토는 씨앗을 심어도 싹이 나기까지 시간이 걸려서, 그 전까지는 햇빛 확인을 할 필요가 없음
+export const TOMATO_SUNLIGHT_DELAY_DAYS = 10;
+
+/** 햇빛 확인 task를 아직 보여 주면 안 되는 기간인지(새싹 나기 전) — 현재는 방울토마토만 해당 */
+export function isSunlightTaskBlocked(
+  plantType: string,
+  plantedAt: string,
+  today = getLocalDateString(getDevAdjustedDate()),
+): boolean {
+  if (plantType !== 'tomato') return false;
+  const plantedDay = getLocalDateString(new Date(plantedAt));
+  const diffDays = Math.round(
+    (new Date(`${today}T00:00:00`).getTime() - new Date(`${plantedDay}T00:00:00`).getTime()) / 86400000,
+  );
+  return diffDays < TOMATO_SUNLIGHT_DELAY_DAYS;
+}
 
 // ─── 도감 정보 타입 (상세 탭 본문은 constants/plantGuide.ts) ───────────────────────────────────────────────
 export interface PlantInfo {
@@ -378,8 +415,11 @@ export function isObservationDue(
   );
 
   if (!observationTask || !sunlightTask || !waterTask || waterCompletedToday) return false;
-  // 사진 찍는 날(수·토)에는 관찰하기 생략 — 사진 찍기 자체가 관찰
-  if (PHOTO_DAYS.includes(new Date(`${today}T00:00:00`).getDay())) return false;
+  // 방울토마토는 싹 나기 전(햇빛 확인이 아직 안 뜨는 기간)엔 그 대신인 관찰하기도 띄우지 않음
+  if (isSunlightTaskBlocked(plantType, plantedAt, today)) return false;
+  // 사진 찍기가 실제로 뜨는 날에는 관찰하기 생략 — 사진 찍기 자체가 관찰 (심은 지 얼마 안 돼
+  // 사진 찍기 자체가 아직 안 뜨는 수·토라면 관찰하기를 생략할 이유가 없음)
+  if (isPhotoTaskDue(plantedAt, today)) return false;
   if (!isTaskDue(sunlightTask, plantedAt, completedTasks, today)) return false;
   if (isWaterDue(plantType, completedTasks, today)) return false;
   return isTaskDue(observationTask, plantedAt, completedTasks, today);

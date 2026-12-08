@@ -58,14 +58,11 @@ export default function OnboardingComplete() {
           <PlantCharacter plantType={plantType} stage={1} expression="default" size="medium" />
         </Animated.View>
 
-        {/* 메시지 */}
+        {/* 메시지 — 씨앗 심음 확정은 홈 화면에서 따로 물어보므로, 여기서는 아직 "심었다"고 단정하지 않음 */}
         <Animated.View style={{ opacity: opacityAnim }}>
-          <Text style={styles.title}>씨앗을 심었어요.</Text>
-          {plantNickname ? (
-            <Text style={styles.subtitle}>
-              {plantNickname}의 첫 번째 날이에요.
-            </Text>
-          ) : null}
+          <Text style={styles.title}>
+            {plantNickname ? `${plantNickname}의 첫 번째 날이에요.` : '오늘부터 첫 번째 날이에요.'}
+          </Text>
           <Text style={styles.body}>
             {'앞으로 잘 부탁해요!'}
           </Text>
@@ -100,14 +97,6 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     textAlign: 'center',
     marginBottom: 8,
-  },
-  subtitle: {
-    fontFamily: FONTS.medium,
-    fontSize: fs(FONT_SIZE.bodyL), lineHeight: lh(15),
-    color: COLORS.pine,
-    textAlign: 'center',
-    marginTop: 10,
-    marginBottom: 10,
   },
   body: {
     fontFamily: FONTS.medium,

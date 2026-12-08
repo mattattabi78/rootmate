@@ -61,7 +61,8 @@ export function getTodayQuestion(
   if (dayOfMonth === 1) return replaceNickname(MONTHLY_START_QUESTION, plantNickname);
   if (dayOfMonth === lastDay && daysSinceInstall >= 14) return replaceNickname(MONTHLY_END_QUESTION, plantNickname, month);
 
-  if (dayOfWeek === 0) {
+  // 가입 7일 미만이면 아직 라포가 없는 상태라 일요일 깊은 질문이 어색하므로 평소 질문으로 대체
+  if (dayOfWeek === 0 && daysSinceInstall >= 7) {
     return replaceNickname(
       SUNDAY_DEEP_QUESTIONS[deepQuestionIndex % SUNDAY_DEEP_QUESTIONS.length],
       plantNickname,

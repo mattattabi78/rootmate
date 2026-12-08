@@ -48,29 +48,28 @@ async function computeSituation(): Promise<PlantSituation> {
     }
   }
 
+  // 씨앗을 심은 지 며칠 됐는지 (아직 심음이 확정 안 됐으면 null)
+  const plantData = await storage.getPlantData();
+  const daysSincePlanted = plantData?.adoptedAt
+    ? Math.max(0, Math.round(
+        (new Date(`${todayStr}T00:00:00`).getTime() -
+          new Date(`${getLocalDateString(new Date(plantData.adoptedAt))}T00:00:00`).getTime()) / 86400000,
+      ))
+    : null;
+
   // 최근 7일에 물 준 기록이 없을 때: 키우기 시작한 지 얼마 안 된 식물은 방치된 게 아니므로,
-  // 입양일부터 지난 날수를 기준으로 삼는다 (처음 시작한 날 울음 표정이 나오지 않게 함)
-  if (daysSinceWater === 999) {
-    const plantData = await storage.getPlantData();
-    if (plantData?.adoptedAt) {
-      const adopted = new Date(getLocalDateString(new Date(plantData.adoptedAt)) + 'T00:00:00');
-      const now = new Date(todayStr + 'T00:00:00');
-      daysSinceWater = Math.max(0, Math.round((now.getTime() - adopted.getTime()) / 86400000));
-    }
+  // 심은 날부터 지난 날수를 기준으로 삼는다 (처음 시작한 날 울음 표정이 나오지 않게 함)
+  if (daysSinceWater === 999 && daysSincePlanted !== null) {
+    daysSinceWater = daysSincePlanted;
   }
 
-  if (daysSinceWater === 999) {
-    const plantData = await storage.getPlantData();
-    if (plantData?.adoptedAt) {
-      const adopted = new Date(`${getLocalDateString(new Date(plantData.adoptedAt))}T00:00:00`);
-      const now = new Date(`${todayStr}T00:00:00`);
-      daysSinceWater = Math.max(0, Math.round((now.getTime() - adopted.getTime()) / 86400000));
-    }
-  }
+  // 눈물(tear)·오열(cry) 표정은 아직 심지 않았거나 심은 지 3일이 안 됐으면 너무 이름 —
+  // 물 안 준 지 오래됐다고 판단되더라도 그 전까지는 무표정(1일 초과)까지만 보여줌
+  const tooEarlyForTears = daysSincePlanted === null || daysSincePlanted < 3;
 
   // 물 주기 초과 판단 (우선순위: 3일+ > 2일 > 1일 > 당일)
-  if (daysSinceWater >= 3) return 'no_water_3days_plus';
-  if (daysSinceWater === 2) return 'no_water_2days';
+  if (daysSinceWater >= 3) return tooEarlyForTears ? 'no_water_1day' : 'no_water_3days_plus';
+  if (daysSinceWater === 2) return tooEarlyForTears ? 'no_water_1day' : 'no_water_2days';
   if (daysSinceWater === 1) return 'no_water_1day';
   if (daysSinceWater === 0) return 'water_due_today';
 

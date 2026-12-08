@@ -8,16 +8,17 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { COLORS, FONTS, fs, ui, BTN_H, BTN_FONT, FONT_SIZE } from '../constants';
 import { storage } from '../store/storage';
-import TopAppBar from '../components/common/TopAppBar';
+import TopAppBar, { HEADER_HEIGHT } from '../components/common/TopAppBar';
 import FitToScreen from '../components/common/FitToScreen';
-import BottomNavBar from '../components/common/BottomNavBar';
+import BottomNavBar, { TAB_BAR_HEIGHT } from '../components/common/BottomNavBar';
 import { LockPixelIcon } from '../components/common/PixelIcons';
 import PlantCharacter, { CHARACTER_RATIO } from '../components/common/PlantCharacter';
 import PlantDetailView from '../components/plant/PlantDetailView';
@@ -215,7 +216,12 @@ export default function CollectionScreen() {
   const swapPending = useRef(false);   // 넘김 애니메이션이 끝나 index를 바꾼 직후인지 (아래 effect에서 처리)
   // 세로 페이저: page 0 = 카드 덱, 1 = 상세 (진행도 0~1)
   const [page] = useState(() => new Animated.Value(0));
-  const [bodyH, setBodyH] = useState(0);
+  // 본문(헤더·탭바 사이) 높이 — onLayout으로 측정하면 측정 전 한 프레임은 모든 내용이 숨겨져 있다가(아래
+  // bodyH > 0 가드) 측정 후 갑자기 나타나는 게 보여서, 헤더·탭바 높이가 고정값이라는 점을 이용해
+  // 화면 높이에서 바로 계산한다 (측정 대기 없이 처음부터 보임)
+  const { height: winH } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const bodyH = winH - insets.top - HEADER_HEIGHT - TAB_BAR_HEIGHT - insets.bottom;
   const [detailOpen, setDetailOpen] = useState(false);
   const detailScrollY = useRef(0);
   const [flip] = useState(() => new Animated.Value(0));   // 0 = 앞면, 1 = 뒷면
@@ -388,11 +394,9 @@ export default function CollectionScreen() {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <TopAppBar />
 
-      <View style={styles.body} onLayout={e => setBodyH(e.nativeEvent.layout.height)}>
+      <View style={styles.body}>
         <Wallpaper />
 
-        {bodyH > 0 && (
-        <>
         {/* 페이지 0: 카드 덱 */}
         <Animated.View
           style={[styles.page, { height: bodyH, transform: [{ translateY: page.interpolate({ inputRange: [0, 1], outputRange: [0, -bodyH] }) }] }]}
@@ -400,7 +404,9 @@ export default function CollectionScreen() {
         >
         {/* 짧은 화면(SE 등)에서는 카드 덱을 통째로 줄여 더 알아보기까지 한 번에 보이게 함 (상세 페이지는 그대로) */}
         <FitToScreen designHeight={DECK_MIN_H}>
-        <View style={[styles.stage, { opacity: deckH > 0 ? 1 : 0 }]} onLayout={e => setDeckH(e.nativeEvent.layout.height)}>
+        {/* currentPlant(내가 키우는 식물)를 비동기로 불러오기 전까지는 index가 기본값(0)이라 다른 식물 카드가
+            잠깐 보였다가 바뀌는 게 눈에 띔 — 두 값이 다 준비된 뒤에만 보이게 함 */}
+        <View style={[styles.stage, { opacity: deckH > 0 && currentPlant !== null ? 1 : 0 }]} onLayout={e => setDeckH(e.nativeEvent.layout.height)}>
           {/* 뒤쪽 카드 2장 */}
           <Animated.View style={[styles.sideCard, styles.sideCardLeft, { top: deckTop + CARD_H / 2 - SIDE_H / 2, zIndex: frontSide === 'left' ? 2 : 1 }, leftTransform]}>
             <View style={styles.sideClip}>
@@ -458,8 +464,6 @@ export default function CollectionScreen() {
         >
           <PlantDetailView plantType={plantType} onScrollY={y => { detailScrollY.current = y; }} />
         </Animated.View>
-        </>
-        )}
       </View>
 
       {/* 키운 적 없는 식물 안내 팝업 */}

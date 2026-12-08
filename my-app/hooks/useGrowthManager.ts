@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PlantType } from '../constants/character';
-import { isSupportedTask, isTaskDueFor, isObservationDue, PlantTask, PLANT_TASKS } from '../constants/plants';
+import { isSupportedTask, isTaskDueFor, isObservationDue, isPhotoTaskDue, isSunlightTaskBlocked, PlantTask, PLANT_TASKS } from '../constants/plants';
 import {
   GrowthState,
   getOrInitGrowthState, saveGrowthState,
@@ -19,11 +19,13 @@ function computeTodayTasks(state: GrowthState, completedTodayIds: string[]): Pla
 
   return allTasks.filter(task => {
     if (!isSupportedTask(task.id)) return false;
-    if (task.id === 'sunlight' && observationDay) return false;
+    if (task.id === 'sunlight' && (observationDay || isSunlightTaskBlocked(plantType, state.plantedAt))) return false;
     if (task.id === 'observe' && !observationDue) return false;
 
-    // 요일 제한
-    if (task.daysOfWeek && !task.daysOfWeek.includes(kstDow)) return false;
+    // 요일 제한 (사진 찍기는 요일 + 심은 지 최소 경과일 모두 확인)
+    if (task.id === 'photo') {
+      if (!isPhotoTaskDue(state.plantedAt)) return false;
+    } else if (task.daysOfWeek && !task.daysOfWeek.includes(kstDow)) return false;
 
     if (
       (task.id === 'water' || task.id === 'sunlight' || task.id === 'observe') &&

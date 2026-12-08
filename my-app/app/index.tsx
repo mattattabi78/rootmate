@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
+  Animated,
   Image,
   Modal,
   Pressable,
@@ -9,20 +10,21 @@ import {
   Text,
   TouchableOpacity,
   TouchableWithoutFeedback,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { generatePlantCharacterFromPhoto, type PlantFacePosition } from '../services/ai';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
 import { COLORS, FONTS, fs, ui, FONT_SIZE } from '../constants';
 import { storage } from '../store/storage';
-import TopAppBar from '../components/common/TopAppBar';
+import TopAppBar, { HEADER_HEIGHT } from '../components/common/TopAppBar';
 import FitToScreen from '../components/common/FitToScreen';
 import { compactFactor } from '../utils/layout';
-import BottomNavBar from '../components/common/BottomNavBar';
+import BottomNavBar, { TAB_BAR_HEIGHT } from '../components/common/BottomNavBar';
 import FaceOverlay, { getGeneratedFaceOverlayStyle } from '../components/common/BlinkingFace';
 import { usePlantInteraction } from '../hooks/usePlantInteraction';
-import PlantCharacter from '../components/common/PlantCharacter';
+import PlantCharacter, { CHARACTER_RATIO } from '../components/common/PlantCharacter';
 import ActionIconButton from '../components/common/ActionIconButton';
 import {
   PlantType, GrowthStage, Expression, isPlantType,
@@ -34,12 +36,17 @@ import {
 } from '../constants/expressions';
 import { usePlantExpression } from '../hooks/usePlantExpression';
 import { useGrowthManager } from '../hooks/useGrowthManager';
+import { updateGrowthPlantedAt } from '../store/growthStore';
 import { pickSubHeading } from '../constants/notifications';
 import { DevSection, DevSwitch, DevAction, DevOptions, DevLabel, DevInfo, DevInline } from '../components/dev/DevControls';
 import { getLocalDateString } from '../utils/date';
 import { DEV_MENU_ENABLED, setDevDayOfWeek, advanceDevDay, resetDevDateOffset, getDevAdjustedDate, getDevDateOffsetDays, setDevChatRounds, getDevChatRounds } from '../utils/devOverrides';
 import { refreshDailyNotifications } from '../utils/notifications';
 import { isSupportedTask, PLANT_TASKS, PLANT_INFO, getRandomNotification } from '../constants/plants';
+import SeedPlantModal from '../components/home/SeedPlantModal';
+import SeedWelcomeModal from '../components/home/SeedWelcomeModal';
+import { haptics } from '../utils/haptics';
+import TabGuideModal from '../components/common/TabGuideModal';
 import * as Notifications from 'expo-notifications';
 import * as ImagePicker from 'expo-image-picker';
 import { persistImageUri } from '../utils/persistImage';
@@ -59,6 +66,15 @@ export default function HomeScreen() {
   const [onboardingChecked, setOnboardingChecked] = useState(false);
   const [plantType, setPlantType]         = useState<PlantType>('tomato');
   const [plantedAt, setPlantedAt]         = useState(new Date().toISOString());
+  // adoptedAt이 아직 없으면(= 씨앗을 심었는지 확정 전) false. D+N 배지는 그대로 0으로 보여주고
+  // task 줄은 모두 비활성(회색) 처리하는 데 씀
+  const [hasPlantedSeed, setHasPlantedSeed] = useState(true);
+  const [seedPromptStep, setSeedPromptStep] = useState<'ask' | 'date' | null>(null);
+  // 씨앗 심음 확정 직후, 화분 위에 떠 있던 씨앗이 화분 속으로 내려앉는 모션에 쓰는 값(시작 -45 → 0)
+  const seedLandAnim = useRef(new Animated.Value(-45)).current;
+  const [seedLanding, setSeedLanding] = useState(false);
+  const [seedWelcomeVisible, setSeedWelcomeVisible] = useState(false);
+  const [tabGuideVisible, setTabGuideVisible] = useState(false);
   const [headingMain, setHeadingMain] = useState('');   // 캐릭터 아래 한 줄 대사
 
   // 개발자 메뉴 상태 (앱 재시작 시 초기화, 패널 닫아도 유지)
@@ -71,7 +87,16 @@ export default function HomeScreen() {
   const [charDevMode, setCharDevMode]       = useState(false);
   const [devStage, setDevStage]             = useState<GrowthStage>(1);
   const [devExpr, setDevExpr]               = useState<Expression>('default');
-  const [homeH, setHomeH]                 = useState(0);   // 홈 본문(스크롤 영역) 높이 — 짧은 화면에서 여백·캐릭터를 줄이는 데 사용
+  // 홈 본문(스크롤 영역) 높이 — 짧은 화면에서 여백·캐릭터를 줄이는 데 사용. onLayout으로 측정하면 첫 프레임에
+  // 측정 전 기본값(여유 있는 간격)으로 그려졌다가 실제 값으로 다시 좁혀지는 게 보여서, 헤더·탭바 높이가
+  // 고정값이라는 점을 이용해 화면 높이에서 바로 계산한다 (측정 대기 없이 처음부터 최종 값으로 그려짐)
+  const { height: winH } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const homeH = winH - insets.top - HEADER_HEIGHT - TAB_BAR_HEIGHT - insets.bottom;
+  // 캐릭터를 문지르는 동안 ScrollView의 네이티브 스크롤 제스처가 같은 터치를 가로채서 화면이
+  // 움직여 버리는 바람에 문지르기 인터랙션이 시작되지 못하는 문제가 있었음 — 캐릭터 영역에 손을
+  // 댄 동안만 스크롤을 꺼서 터치를 온전히 캐릭터 쪽 PanResponder가 받게 함
+  const [plantTouchActive, setPlantTouchActive] = useState(false);
   const [devPlant, setDevPlant]             = useState<PlantType>('tomato');   // 개발 모드에서 화면에만 적용하는 식물 종류
   const [devSituation, setDevSituation]     = useState<PlantSituation>('idle');
   const [devChatRounds, setDevChatRoundsLocal] = useState(getDevChatRounds());
@@ -101,7 +126,23 @@ export default function HomeScreen() {
           storage.getLastRecordDate(),
         ]);
         if (isPlantType(plantData?.id)) setPlantType(plantData.id);
+        const planted = !!plantData?.adoptedAt;
+        setHasPlantedSeed(planted);
         if (plantData?.adoptedAt) setPlantedAt(plantData.adoptedAt);
+
+        // 씨앗 심었는지 확정 전: 채팅에서 '지금 심기'로 넘어온 경우 날짜 선택 단계로 바로, 아니면
+        // 오늘 아직 안 넘긴 경우에만 자동으로 팝업을 띄움(하루 한 번)
+        if (!planted) {
+          const jumpToDate = await storage.takeSeedPromptJumpToDate();
+          if (jumpToDate) {
+            setSeedPromptStep('date');
+          } else {
+            const dismissedDate = await storage.getSeedPromptDismissedDate();
+            setSeedPromptStep(dismissedDate === todayStr ? null : 'ask');
+          }
+        } else {
+          setSeedPromptStep(null);
+        }
         // 한 줄 대사는 화면에 들어올 때(탭 전환 후 돌아올 때 포함) 한 번만 고름 — 터치 반응으로 화면이 다시 그려져도 바뀌지 않게
         const neglected = lastRec
           ? Math.floor((new Date(todayStr + 'T00:00:00').getTime() - new Date(lastRec + 'T00:00:00').getTime()) / (1000 * 60 * 60 * 24))
@@ -122,6 +163,7 @@ export default function HomeScreen() {
         refreshDailyNotifications(
           isPlantType(plantData?.id) ? plantData.id : 'tomato',
           record !== null,
+          planted,
         ).catch(() => {});
       })();
     }, [onboardingChecked, todayStr, charDevMode]),
@@ -138,11 +180,58 @@ export default function HomeScreen() {
     });
   }, []);
 
+  // 온보딩 직후 첫 홈 화면에서 하단 탭 안내를 한 번만 자동으로 띄움
+  useEffect(() => {
+    if (!onboardingChecked) return;
+    storage.isTabGuideShown().then(shown => {
+      if (!shown) setTabGuideVisible(true);
+    });
+  }, [onboardingChecked]);
+
+  const closeTabGuide = () => {
+    setTabGuideVisible(false);
+    storage.markTabGuideShown().catch(() => {});
+  };
+
   const goToChat = () => router.push('/chat' as any);
 
-  // 오늘 해야 하고 아직 완료하지 않은 task 인지
+  // 오늘 해야 하고 아직 완료하지 않은 task 인지. 씨앗 심음이 확정 안 됐으면 전부 비활성(회색)
   const isTaskPending = (taskId: string) =>
-    todayTasks.some(t => t.id === taskId) && !growthCompletedIds.includes(taskId);
+    hasPlantedSeed && todayTasks.some(t => t.id === taskId) && !growthCompletedIds.includes(taskId);
+
+  // ── 씨앗 심었나요? 팝업 ────────────────────────────────────────────
+  const handleSeedConfirmPlanted = () => setSeedPromptStep('date');
+  // '아직이요': 이번 팝업만 닫음 — 오늘 다시 홈에 들어오면(탭 이동 포함) 또 뜸
+  const handleSeedDismissOnce = () => setSeedPromptStep(null);
+  // '오늘 하루 보지 않기': 오늘 하루는 홈에 들어와도 다시 뜨지 않음
+  const handleSeedDismissToday = async () => {
+    await storage.setSeedPromptDismissedDate(todayStr);
+    setSeedPromptStep(null);
+  };
+  const handleSeedPickDate = async (iso: string) => {
+    await storage.confirmPlanted(iso);
+    // 홈이 확정 전에 먼저 마운트되면서 GrowthState.plantedAt이 그 임시 시각으로 이미 초기화돼 있을 수
+    // 있음 (getOrInitGrowthState는 기존 상태를 덮어쓰지 않음) — 확정한 실제 날짜로 명시적으로 고쳐씀
+    await updateGrowthPlantedAt(iso);
+    setSeedPromptStep(null);
+    setPlantedAt(iso);
+    await reloadGrowth();
+    // 둥둥 뜨던 씨앗이 화분 속으로 내려앉는 모션 + 진동. floatPlant는 hasPlantedSeed를 바로 true로
+    // 바꿔서 즉시 멈추고, seedLanding 동안만 -45→0 애니메이션 값을 대신 사용함
+    setHasPlantedSeed(true);
+    setSeedLanding(true);
+    haptics.success();
+    Animated.spring(seedLandAnim, {
+      toValue: 0,
+      useNativeDriver: true,
+      friction: 6,
+      tension: 50,
+    }).start(() => {
+      setSeedLanding(false);
+      setSeedWelcomeVisible(true);
+    });
+  };
+  const handleSeedBackToAsk = () => setSeedPromptStep('ask');
 
   // 대화 기억 on/off — 끄면 저장된 장기 기억 요약도 삭제됨
   const toggleMemory = async (enabled: boolean) => {
@@ -300,9 +389,9 @@ export default function HomeScreen() {
       <FitToScreen designHeight={HOME_FIXED_H + HOME_FLEX_H * HOME_MIN_FACTOR}>
       <ScrollView
         style={styles.scroll}
-        onLayout={e => setHomeH(e.nativeEvent.layout.height)}
         contentContainerStyle={{ flexGrow: 1 }}
         showsVerticalScrollIndicator={false}
+        scrollEnabled={!plantTouchActive}
         // 스크롤은 그대로 둠(막으면 compactFactor·FitToScreen 계산이 실제 화면과 몇 px만 어긋나도 그만큼 바닥이
         // 잘려서 아예 안 보이게 됨). 사진 캐릭터가 영역 밖으로 나가 스크롤이 생기던 문제는 위 plantZone의
         // overflow:'hidden'으로 막음
@@ -318,7 +407,7 @@ export default function HomeScreen() {
         <View style={styles.dateRow}>
           <TouchableOpacity
             onLongPress={DEV_MENU_ENABLED ? () => { storage.isMemoryEnabled().then(setMemoryEnabled); setDevMenuVisible(true); } : undefined}
-            delayLongPress={1500}
+            delayLongPress={3000}
             activeOpacity={1}
           >
             <Text style={styles.date}>{formatDate(today)}</Text>
@@ -328,7 +417,12 @@ export default function HomeScreen() {
         {/* 식물 캐릭터 */}
         <View style={[styles.plantZone, { height: 340 * f, marginTop: 51 * f }]}>
           {/* 터치 반응 영역은 캐릭터(화분과 식물 전체)만. 양옆 빈 곳은 '빈 화면'으로 취급 */}
-          <View {...interaction.panHandlers}>
+          <View
+            {...interaction.panHandlers}
+            onTouchStart={() => setPlantTouchActive(true)}
+            onTouchEnd={() => setPlantTouchActive(false)}
+            onTouchCancel={() => setPlantTouchActive(false)}
+          >
           {showGenerated ? (
             // 합성 이미지(식물+화분) + 감지된 화분 위치에 표정 오버레이
             <View style={{ width: genSize, height: genSize }}>
@@ -361,15 +455,28 @@ export default function HomeScreen() {
               )}
             </View>
           ) : (
-            <PlantCharacter
-              plantType={displayPlant}
-              stage={displayStage}
-              expression={shownExpr}
-              eye={interaction.eye ?? undefined}
-              effect={interaction.effect}
-              width={230 * f}
-              animated
-            />
+            <View style={{ width: 230 * f, height: 230 * f * CHARACTER_RATIO }}>
+              <PlantCharacter
+                plantType={displayPlant}
+                stage={displayStage}
+                expression={shownExpr}
+                eye={interaction.eye ?? undefined}
+                effect={interaction.effect}
+                width={230 * f}
+                animated
+                plantOffsetY={seedLanding ? seedLandAnim : (hasPlantedSeed ? 0 : -45)}
+                floatPlant={!hasPlantedSeed}
+              />
+              {/* 씨앗 심음이 아직 확정 안 됐으면, 위로 띄운 씨앗 부분만 눌렀을 때 확인 팝업이 뜸.
+                  그 외 영역은 평소처럼 쓰다듬기 등 인터랙션(panHandlers) 그대로 반응 */}
+              {!hasPlantedSeed && (
+                <TouchableOpacity
+                  style={styles.seedTapZone}
+                  activeOpacity={0.7}
+                  onPress={() => setSeedPromptStep('ask')}
+                />
+              )}
+            </View>
           )}
           </View>
         </View>
@@ -391,9 +498,23 @@ export default function HomeScreen() {
       </FitToScreen>
       </View>
 
+      <SeedPlantModal
+        visible={!tabGuideVisible && seedPromptStep !== null}
+        step={seedPromptStep ?? 'ask'}
+        onConfirmPlanted={handleSeedConfirmPlanted}
+        onDismissOnce={handleSeedDismissOnce}
+        onDismissToday={handleSeedDismissToday}
+        onPickDate={handleSeedPickDate}
+        onBackToAsk={handleSeedBackToAsk}
+      />
+
+      <SeedWelcomeModal visible={seedWelcomeVisible} onClose={() => setSeedWelcomeVisible(false)} />
+
+      <TabGuideModal visible={tabGuideVisible} onClose={closeTabGuide} />
+
       <BottomNavBar activeTab="home" />
 
-      {/* ─── 개발자 메뉴 (날짜를 1.5초 길게 누르면 열림): 박스·이모티콘 없이 글자와 여백, 섹션 사이 가는 구분선만.
+      {/* ─── 개발자 메뉴 (날짜를 3초 길게 누르면 열림): 박스·이모티콘 없이 글자와 여백, 섹션 사이 가는 구분선만.
           DEV_MENU_ENABLED로 한 번 더 막아서(위 onLongPress도 막혀 있지만) App Store 제출 빌드에서는 어떤 경로로도 열리지 않게 함 ───── */}
       <Modal visible={DEV_MENU_ENABLED && devMenuVisible} transparent animationType="fade" onRequestClose={() => setDevMenuVisible(false)}>
         {/* devMenuVisible이 true일 때만 내부 마운트 */}
@@ -538,6 +659,8 @@ const styles = StyleSheet.create({
   // 캐릭터 영역 230x340 (top 232 = 날짜 하단 181 + 51)
   // overflow:'hidden' — 사진 캐릭터의 얼굴·효과 오버레이(절대 좌표)가 이 영역 아래로 삐져나가 레이아웃 높이를 늘리는 일이 없게 함
   plantZone: { height: 340, marginTop: 51, alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch', overflow: 'hidden' },
+  // 씨앗이 화분 위로 떠 보이는 자리만 덮는 터치 영역 (캔버스 상단부, 가운데)
+  seedTapZone: { position: 'absolute', top: 0, left: '20%', right: '20%', height: '45%' },
 
   // 대사: 폭 254, 줄높이 40 (캐릭터 하단 572 + 25)
   dialogue: {

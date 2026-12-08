@@ -10,16 +10,16 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
 import { COLORS, FONTS, fs, ui, FONT_SIZE } from '../constants';
 import { storage, DailyRecord } from '../store/storage';
 import { loadGrowthState } from '../store/growthStore';
 import { isPlantType, PlantType, Expression } from '../constants/character';
-import TopAppBar from '../components/common/TopAppBar';
+import TopAppBar, { HEADER_HEIGHT } from '../components/common/TopAppBar';
 import FitToScreen from '../components/common/FitToScreen';
 import { compactFactor } from '../utils/layout';
-import BottomNavBar from '../components/common/BottomNavBar';
+import BottomNavBar, { TAB_BAR_HEIGHT } from '../components/common/BottomNavBar';
 import PlantCharacter from '../components/common/PlantCharacter';
 import FaceOverlay, { getGeneratedFaceOverlayStyle } from '../components/common/BlinkingFace';
 import { ActionIcon } from '../components/common/ActionIconButton';
@@ -62,7 +62,12 @@ type TabView = 'calendar' | 'album';
 const TAB_LABEL: Record<TabView, string> = { calendar: '캘린더', album: '앨범' };
 
 export default function CalendarScreen() {
-  const [calH, setCalH] = useState(0);   // 캘린더 본문 높이 (짧은 화면에서 간격을 줄이는 데 사용)
+  // 캘린더 본문 높이(짧은 화면에서 간격을 줄이는 데 사용) — onLayout으로 측정하면 첫 프레임에 측정 전
+  // 기본값(여유 있는 간격)으로 그려졌다가 실제 값으로 다시 좁혀지는 게 눈에 보여서, 헤더·탭바 높이가
+  // 고정값이라는 점을 이용해 화면 높이에서 바로 계산한다 (측정 대기 없이 처음부터 최종 값으로 그려짐)
+  const { height: winH } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const calH = winH - insets.top - HEADER_HEIGHT - TAB_BAR_HEIGHT - insets.bottom;
   const [view, setView] = useState<TabView>('calendar');
 
   const [today, setToday]           = useState(() => getDevAdjustedDate());
@@ -155,7 +160,7 @@ export default function CalendarScreen() {
   const f = view === 'calendar' ? compactFactor(calH, CAL_FIXED_H, CAL_FLEX_H, CAL_MIN_FACTOR) : 1;
 
   const content = (
-    <View style={{ flex: 1 }} onLayout={e => setCalH(e.nativeEvent.layout.height)}>
+    <View style={{ flex: 1 }}>
         {/* 탭 (밑줄) */}
         <View style={[styles.tabRow, view === 'album' && styles.tabRowAlbum, view === 'calendar' && { paddingTop: 30 * f, paddingBottom: 30 * f }]}>
           {tabs.map(tab => {

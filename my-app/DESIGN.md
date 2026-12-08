@@ -213,7 +213,7 @@ primary:  #BAFE32 단색 / secondary: 흰 배경 / ghost: 투명 / 비활성: �
 액션 버튼 4개           — 대사와 51 간격
 [BottomNavBar]
 ```
-날짜를 1.5초 길게 누르면 개발자 메뉴가 열립니다 (대화 기억 on/off 포함). 박스·테두리·이모티콘 없이 글자와 여백으로 구성하고 섹션 사이에만 가는 구분선을 둡니다 (`components/dev/DevControls.tsx`).
+날짜를 3초(2026-12, 기존 1.5초 — 배포 빌드에서 우연히 열릴 가능성을 낮추기 위해 늘림) 길게 누르면 개발자 메뉴가 열립니다 (대화 기억 on/off 포함). 박스·테두리·이모티콘 없이 글자와 여백으로 구성하고 섹션 사이에만 가는 구분선을 둡니다 (`components/dev/DevControls.tsx`).
 
 ### Record (`app/calendar.tsx`)
 ```
