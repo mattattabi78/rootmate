@@ -25,7 +25,21 @@
     }
   },
   "submit": {
-    "testflight": {},
-    "production": {}
+    "testflight": {
+      "ios": {
+        "ascApiKeyPath": "./AuthKey_6N9QJM7XS2.p8",
+        "ascApiKeyIssuerId": "c46b4e4b-2d05-4146-b94f-831bb5cae4b8",
+        "ascApiKeyId": "6N9QJM7XS2",
+        "ascAppId": "6776540591"
+      }
+    },
+    "production": {
+      "ios": {
+        "ascApiKeyPath": "./AuthKey_6N9QJM7XS2.p8",
+        "ascApiKeyIssuerId": "c46b4e4b-2d05-4146-b94f-831bb5cae4b8",
+        "ascApiKeyId": "6N9QJM7XS2",
+        "ascAppId": "6776540591"
+      }
+    }
   }
 }
