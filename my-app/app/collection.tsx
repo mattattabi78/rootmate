@@ -246,8 +246,9 @@ export default function CollectionScreen() {
   }, []));   // eslint-disable-line react-hooks/exhaustive-deps
 
   const plantType = ALL_PLANTS[index];
-  // 키운 적 있는 식물만 공개 (아니면 이름만 보임)
-  const isUnlocked = grown.includes(plantType);
+  // 키운 적 있는 식물만 공개 (아니면 이름만 보임). 단, 지금 선택해서 키우려는 식물은 씨앗 심기를
+  // 확정(adoptedAt)하기 전이라도 공개 — 상세 페이지에 심는 방법이 있어서, 심기 전엔 못 보면 안 됨
+  const isUnlocked = grown.includes(plantType) || plantType === currentPlant;
 
   // PanResponder 핸들러가 항상 최신 값을 보도록 보관
   const latest = useRef({ index, isUnlocked, bodyH, detailOpen });
