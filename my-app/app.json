@@ -63,6 +63,12 @@
     "experiments": {
       "typedRoutes": true
     },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/e39fef74-317d-44b7-a1c7-2f2c9aabf7d0"
+    },
     "extra": {
       "router": {},
       "eas": {
