@@ -55,6 +55,21 @@ const STYLE_PROMPTS: Record<StyleId, string> = {
 // Replicate API 호출
 // ─────────────────────────────────────────────
 
+// 배경제거·합성·폴링 요청은 몇 초~십수 초가 걸려서, 모바일 네트워크에서 그 사이 연결이
+// 잠깐 끊기는 경우(fetch 자체가 throw)가 있음. HTTP 응답은 받았지만 상태가 안 좋은 경우(429/503 등)와는
+// 별개로, fetch 자체가 실패하는 네트워크 단절만 몇 차례 재시도한다.
+async function fetchWithRetry(url: string, options: RequestInit, retries = 2): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fetch(url, options);
+    } catch (error) {
+      if (attempt >= retries) throw error;
+      console.warn(`[plant-photo] network error, retrying (${attempt + 1}/${retries})`, error);
+      await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
+    }
+  }
+}
+
 type ReplicatePrediction = {
   id: string;
   status: 'starting' | 'processing' | 'succeeded' | 'failed' | 'canceled';
@@ -82,7 +97,7 @@ export async function transferImageStyle(
   }
 
   // 1) 변환 작업 시작
-  const startResponse = await fetch(
+  const startResponse = await fetchWithRetry(
     `${ENV.REPLICATE_BASE_URL}/models/${ENV.REPLICATE_IMAGE_MODEL}/predictions`,
     {
       method: 'POST',
@@ -123,7 +138,7 @@ export async function transferImageStyle(
   ) {
     await new Promise(resolve => setTimeout(resolve, 2000));
 
-    const pollResponse = await fetch(prediction.urls.get, {
+    const pollResponse = await fetchWithRetry(prediction.urls.get, {
       headers: {
         'Authorization': `Bearer ${ENV.REPLICATE_IMAGE_API_KEY}`,
       },
@@ -163,7 +178,7 @@ export async function removePlantBackground(imageBase64DataUrl: string): Promise
 
   let res: Response | undefined;
   for (let attempt = 0; attempt < 3; attempt++) {
-    res = await fetch(`${ENV.REPLICATE_BASE_URL}/predictions`, {
+    res = await fetchWithRetry(`${ENV.REPLICATE_BASE_URL}/predictions`, {
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${ENV.REPLICATE_IMAGE_API_KEY}`,
@@ -207,7 +222,7 @@ async function pollReplicateResult(pollUrl: string): Promise<string> {
   const MAX = 30;
   for (let i = 0; i < MAX; i++) {
     await new Promise(r => setTimeout(r, 2000));
-    const res = await fetch(pollUrl, {
+    const res = await fetchWithRetry(pollUrl, {
       headers: { 'Authorization': `Bearer ${ENV.REPLICATE_IMAGE_API_KEY}` },
     });
     const data = await res.json();
@@ -243,7 +258,7 @@ export async function styleTransferPlantOnly(
 ): Promise<string> {
   validateReplicateImageEnv();
 
-  const startResponse = await fetch(
+  const startResponse = await fetchWithRetry(
     `${ENV.REPLICATE_BASE_URL}/models/${ENV.REPLICATE_IMAGE_MODEL}/predictions`,
     {
       method: 'POST',
@@ -282,7 +297,7 @@ export async function styleTransferPlantOnly(
   let attempts = 0;
   while ((prediction.status === 'starting' || prediction.status === 'processing') && attempts < MAX) {
     await new Promise(r => setTimeout(r, 2000));
-    const poll = await fetch(prediction.urls.get, {
+    const poll = await fetchWithRetry(prediction.urls.get, {
       headers: { 'Authorization': `Bearer ${ENV.REPLICATE_IMAGE_API_KEY}` },
     });
     prediction = await poll.json();
@@ -314,7 +329,7 @@ export async function transferWithCustomPot(
 ): Promise<string> {
   validateReplicateImageEnv();
 
-  const startResponse = await fetch(
+  const startResponse = await fetchWithRetry(
     `${ENV.REPLICATE_BASE_URL}/models/${ENV.REPLICATE_IMAGE_MODEL}/predictions`,
     {
       method: 'POST',
@@ -359,7 +374,7 @@ export async function transferWithCustomPot(
     attempts < MAX_ATTEMPTS
   ) {
     await new Promise(resolve => setTimeout(resolve, 2000));
-    const pollResponse = await fetch(prediction.urls.get, {
+    const pollResponse = await fetchWithRetry(prediction.urls.get, {
       headers: { 'Authorization': `Bearer ${ENV.REPLICATE_IMAGE_API_KEY}` },
     });
     prediction = await pollResponse.json();

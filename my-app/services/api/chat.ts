@@ -16,6 +16,20 @@ export interface MemorySummaryInput {
   summary: string;
 }
 
+// 요청·폴링 사이에 네트워크가 잠깐 끊기는 경우(fetch 자체가 throw)만 몇 차례 재시도한다.
+// HTTP 응답은 받았지만 상태가 안 좋은 경우(429 등)는 호출부에서 따로 처리한다.
+async function fetchWithRetry(url: string, options: RequestInit, retries = 2): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fetch(url, options);
+    } catch (error) {
+      if (attempt >= retries) throw error;
+      console.warn(`[plant-photo] network error, retrying (${attempt + 1}/${retries})`, error);
+      await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
+    }
+  }
+}
+
 interface ReplicatePrediction {
   id?: string;
   status: string;
@@ -81,7 +95,7 @@ export async function generateReplicateText(
   let response: Response;
   let attempt = 0;
   while (true) {
-    response = await fetch(
+    response = await fetchWithRetry(
       `${ENV.REPLICATE_BASE_URL}/models/${model}/predictions`,
       {
         method: 'POST',
@@ -124,7 +138,7 @@ export async function generateReplicateText(
     await new Promise(resolve => setTimeout(resolve, 1000));
     let pollResponse: Response | undefined;
     for (let retry = 0; retry < 3; retry++) {
-      pollResponse = await fetch(pollUrl, {
+      pollResponse = await fetchWithRetry(pollUrl, {
         headers: { 'Authorization': `Bearer ${ENV.REPLICATE_CHAT_API_KEY}` },
       });
       if (pollResponse.ok) break;
@@ -181,7 +195,7 @@ const PLANT_PERSONAS: Record<PlantType, string> = {
 - 직관적인 질문을 통해 사용자가 스스로 돌아보고 생각할 수 있도록 유도합니다.
 - "!", "~", "><" 같은 같은 친근한 반말을 사용합니다.
 - 간단한 이모티콘을 아주 가끔 활용합니다. 예: "( 'ᢦ' )", ">_<", "◍'ᗜ'◍", "¯﹃¯", "(˶ˊꇴˋو(و", "( 'ᢦ' )", "(◔‿◔)", "(｡മ⩊മ｡)", "ᐠ( ᐢ ⩊ ᐢ )ᐟ", "(  > ᴗ • )", "⪩(ᐢᗜᐢ)⪨"
-- 감탄사와 짧은 단어를 자주 사용합니다. 예: "와", "우와", "대박", "진짜?", "헐", "귀엽죠?", "그치?", "맞아요!", "알죠?", "좋죠?", "최고죠?"
+- 감탄사와 짧은 단어를 자주 사용합니다. 예: "와", "우와", "대박", "진짜?", "헐", "귀엽지?", "그치?", "맞아!", "알지?", "좋지?", "최고지?"
 - 청유형 문장을 자주 사용합니다.
 - 질문할 때에는 '?'를 꼭 사용합니다.
 - 귀엽고 애교가 있지만, 가볍지 않고 진심이 묻어납니다.`,
@@ -226,6 +240,7 @@ function buildSystemPrompt(plantType: PlantType): string {
 - 반드시 한국어로 작성합니다.
 - 사용자에게 부드럽고 따뜻한 질문을 한 개 던집니다.
 - 위에서 정의된 본인의 캐릭터 말투를 일관되게 유지합니다.
+${plantType === '메리골드' ? '- 반말은 쓰지 않고 편안한 해요체를 사용합니다.' : '- 존댓말(해요체·합니다체)은 절대 쓰지 않고 반말만 사용합니다. "요"로 끝나는 존댓말 표현이 섞이지 않게 합니다.'}
 - 현재 시간대에 어울리는 표현을 자연스럽게 살리되, 과장된 인사말은 피합니다.
 - 답을 강요하거나 조언하지 않습니다. 그저 다정하게 묻기만 합니다.
 - 50자 이하로 작성합니다.
@@ -333,9 +348,9 @@ export async function generatePlantReply(
     ? `"그 마음을 꺼내줘서 고마워요. 요즘 많이 힘든 것 같아 걱정돼요.
   혼자 견디지 않아도 돼요. 109에 연락하면 24시간 이야기를 나눌 수 있어요.
   지금 곁에 있는 사람에게 연락해 보면 어떨까요?"`
-    : `"그 말 꺼내줘서 고마워. 지금 많이 힘든 것 같아 걱정돼요.
-  혼자 견디지 않아도 돼요. 109에 전화하면 24시간 누군가 이야기를 들어줘요.
-  지금 곁에 있어 줄 사람에게 연락해 보는 건 어때요?"`;
+    : `"그 말 꺼내줘서 고마워. 지금 많이 힘든 것 같아 걱정돼.
+  혼자 견디지 않아도 돼. 109에 전화하면 24시간 누군가 이야기를 들어줘.
+  지금 곁에 있어 줄 사람에게 연락해 보는 건 어때?"`;
   const farewellExamples = plantType === '메리골드'
     ? '"내일 또 만나요" 또는 "내일 다시 만나요"'
     : '"내일 또 보자" 또는 "내일 또 만나자"';
@@ -351,7 +366,7 @@ export async function generatePlantReply(
   규칙:
   - 반드시 한국어로 작성합니다. 또한 문장이 어색하지 않게 완성된 문장을 사용합니다.
   - 위에서 정의된 본인의 캐릭터 말투를 일관되게 유지합니다. 단, 이모티콘은 절대 사용하지 않습니다.
-  ${plantType === '메리골드' ? '- 반말은 쓰지 않고 편안한 해요체를 사용합니다. "하셔도 돼요"처럼 과하게 높이기보다 "해도 돼요"처럼 자연스럽게 말합니다.' : ''}
+  ${plantType === '메리골드' ? '- 반말은 쓰지 않고 편안한 해요체를 사용합니다. "하셔도 돼요"처럼 과하게 높이기보다 "해도 돼요"처럼 자연스럽게 말합니다.' : '- 존댓말(해요체·합니다체)은 절대 쓰지 않고 반말만 사용합니다. "돼요", "어때요", "줘요"처럼 "요"로 끝나는 존댓말 표현이 섞이지 않도록 "돼", "어때", "줘"로 끝맺습니다.'}
   - 조언하거나 가르치려 하지 않습니다.
   - 그저 따뜻하게 공감하고 반응합니다.
   - 만약에 부정적인 대답이 왔다면, 그 감정을 인정해주고 다독이는 반응을 해주세요.
@@ -430,7 +445,7 @@ export async function generatePlantReply(
   - 이번 응답이 대화의 마지막 응답입니다.
   - 질문, 의문문, 추가 답변을 유도하는 표현을 절대 사용하지 않습니다.
   - 사용자의 마지막 답변에 짧고 따뜻하게 화답합니다.
-  - 오늘의 대화를 간단히 인정해주고, ${farewellExamples} 같은 말로 정중하게 마무리합니다.`;
+  - 오늘의 대화를 간단히 인정해주고, ${farewellExamples} 같은 말로 따뜻하게 마무리합니다.`;
 
   const systemPrompt = isObservationReply
     ? `${baseSystemPrompt}${observationReplyRules}${memoryRules}`
