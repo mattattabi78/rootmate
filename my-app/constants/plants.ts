@@ -70,17 +70,21 @@ export const PHOTO_DAYS = [3, 6];
 export const PHOTO_MIN_DAYS = 7;
 
 /** 사진 찍기 task가 오늘 뜨는 날인지: 요일(수·토) 조건과 심은 지 최소 경과일 조건을 모두 만족해야 함 */
+/** 심은 날로부터 오늘까지 지난 일수 */
+function daysSincePlanted(plantedAt: string, today: string): number {
+  const plantedDay = getLocalDateString(new Date(plantedAt));
+  return Math.round(
+    (new Date(`${today}T00:00:00`).getTime() - new Date(`${plantedDay}T00:00:00`).getTime()) / 86400000,
+  );
+}
+
 export function isPhotoTaskDue(
   plantedAt: string,
   today = getLocalDateString(getDevAdjustedDate()),
 ): boolean {
   const dow = new Date(`${today}T00:00:00`).getDay();
   if (!PHOTO_DAYS.includes(dow)) return false;
-  const plantedDay = getLocalDateString(new Date(plantedAt));
-  const diffDays = Math.round(
-    (new Date(`${today}T00:00:00`).getTime() - new Date(`${plantedDay}T00:00:00`).getTime()) / 86400000,
-  );
-  return diffDays >= PHOTO_MIN_DAYS;
+  return daysSincePlanted(plantedAt, today) >= PHOTO_MIN_DAYS;
 }
 
 // 방울토마토는 씨앗을 심어도 싹이 나기까지 시간이 걸려서, 그 전까지는 햇빛 확인을 할 필요가 없음
@@ -93,11 +97,18 @@ export function isSunlightTaskBlocked(
   today = getLocalDateString(getDevAdjustedDate()),
 ): boolean {
   if (plantType !== 'tomato') return false;
-  const plantedDay = getLocalDateString(new Date(plantedAt));
-  const diffDays = Math.round(
-    (new Date(`${today}T00:00:00`).getTime() - new Date(`${plantedDay}T00:00:00`).getTime()) / 86400000,
-  );
-  return diffDays < TOMATO_SUNLIGHT_DELAY_DAYS;
+  return daysSincePlanted(plantedAt, today) < TOMATO_SUNLIGHT_DELAY_DAYS;
+}
+
+/** 싹 나기 전(식물별 growthDays.sprout일 이전)인지 — 이 기간엔 흙이 계속 촉촉해야 발아가 잘 돼서 물주기 주기를 절반으로 줄임 */
+export function isBeforeSprout(
+  plantType: string,
+  plantedAt: string,
+  today = getLocalDateString(getDevAdjustedDate()),
+): boolean {
+  const sproutDays = PLANTS[plantType]?.growthDays.sprout;
+  if (!sproutDays) return false;
+  return daysSincePlanted(plantedAt, today) < sproutDays;
 }
 
 // ─── 도감 정보 타입 (상세 탭 본문은 constants/plantGuide.ts) ───────────────────────────────────────────────
@@ -415,13 +426,13 @@ export function isObservationDue(
   );
 
   if (!observationTask || !sunlightTask || !waterTask || waterCompletedToday) return false;
-  // 방울토마토는 싹 나기 전(햇빛 확인이 아직 안 뜨는 기간)엔 그 대신인 관찰하기도 띄우지 않음
-  if (isSunlightTaskBlocked(plantType, plantedAt, today)) return false;
   // 사진 찍기가 실제로 뜨는 날에는 관찰하기 생략 — 사진 찍기 자체가 관찰 (심은 지 얼마 안 돼
   // 사진 찍기 자체가 아직 안 뜨는 수·토라면 관찰하기를 생략할 이유가 없음)
   if (isPhotoTaskDue(plantedAt, today)) return false;
+  if (isWaterDue(plantType, completedTasks, today, isBeforeSprout(plantType, plantedAt, today))) return false;
+  // 햇빛 확인 자체가 막혀 있는 기간(방울토마토 싹 나기 전)엔 물 주는 날이 아니면 매일 관찰하기로 채움
+  if (isSunlightTaskBlocked(plantType, plantedAt, today)) return true;
   if (!isTaskDue(sunlightTask, plantedAt, completedTasks, today)) return false;
-  if (isWaterDue(plantType, completedTasks, today)) return false;
   return isTaskDue(observationTask, plantedAt, completedTasks, today);
 }
 
@@ -433,7 +444,7 @@ export function isTaskDueFor(
   completedTasks: { taskId: string; completedAt: string }[],
   today = getLocalDateString(getDevAdjustedDate()),
 ): boolean {
-  if (task.id === 'water') return isWaterDue(plantType, completedTasks, today);
+  if (task.id === 'water') return isWaterDue(plantType, completedTasks, today, isBeforeSprout(plantType, plantedAt, today));
   return isTaskDue(task, plantedAt, completedTasks, today);
 }
 

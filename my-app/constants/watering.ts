@@ -11,7 +11,7 @@ export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 /** 계절별 기본 주기(일). 굵은 근거는 plantGuide/기획 자료, 나머지는 추정값이므로 확인 후 조정 */
 export const WATER_INTERVALS: Record<string, Record<Season, number>> = {
   basil:    { spring: 2, summer: 1, autumn: 2, winter: 3 },
-  tomato:   { spring: 3, summer: 2, autumn: 3, winter: 5 },
+  tomato:   { spring: 3, summer: 2, autumn: 3, winter: 4 },
   marigold: { spring: 2, summer: 1, autumn: 3, winter: 4 },
 };
 const DEFAULT_INTERVALS: Record<Season, number> = { spring: 2, summer: 1, autumn: 2, winter: 3 };
@@ -26,10 +26,11 @@ export function getSeason(dateStr: string): Season {
   return 'winter';
 }
 
-/** 오늘의 물주기 주기(일): 계절표 */
-export function getWaterInterval(plantType: string, dateStr: string): number {
+/** 오늘의 물주기 주기(일): 계절표. 싹 나기 전(halve)엔 발아에 흙이 계속 촉촉해야 해서 원 주기의 절반(최소 1일)을 씀 */
+export function getWaterInterval(plantType: string, dateStr: string, halve = false): number {
   const table = WATER_INTERVALS[plantType] ?? DEFAULT_INTERVALS;
-  return table[getSeason(dateStr)];
+  const base = table[getSeason(dateStr)];
+  return halve ? Math.max(1, Math.round(base / 2)) : base;
 }
 
 function addDays(dateStr: string, days: number): Date {
@@ -48,6 +49,7 @@ export function isWaterDue(
   plantType: string,
   completedTasks: { taskId: string; completedAt: string }[],
   today: string,
+  halve = false,
 ): boolean {
   const latest = (id: string) =>
     completedTasks
@@ -61,7 +63,7 @@ export function isWaterDue(
   if (lastMoist && (!lastWatered || lastMoist >= lastWatered)) {
     dueDate = addDays(lastMoist, 1);
   } else if (lastWatered) {
-    dueDate = addDays(lastWatered, getWaterInterval(plantType, today));
+    dueDate = addDays(lastWatered, getWaterInterval(plantType, today, halve));
   } else {
     return true;
   }
