@@ -27,6 +27,44 @@ interface ReplicatePrediction {
 interface ReplicateTextOptions {
   maxTokens?: number;
   image?: string;
+  /** 기본값은 ENV.REPLICATE_CHAT_MODEL. 좌표 추출 등 특정 호출만 다른 모델로 보내고 싶을 때 지정 */
+  model?: string;
+}
+
+// Replicate에 올라온 텍스트/멀티모달 모델들은 제공사별로 input 파라미터 이름이 다름
+// (예: 이미지 키가 anthropic은 image, openai는 image_input, google은 images).
+// 모델을 바꿔도 호출부 코드는 그대로 두고, 여기서 제공사에 맞는 payload로 변환한다.
+function buildReplicateTextInput(
+  model: string,
+  systemPrompt: string,
+  prompt: string,
+  maxTokens: number,
+  image?: string,
+) {
+  const tokens = Math.max(1024, Math.min(maxTokens, 64000));
+  if (model.startsWith('google/')) {
+    return {
+      prompt,
+      system_instruction: systemPrompt,
+      max_output_tokens: tokens,
+      ...(image ? { images: [image] } : {}),
+    };
+  }
+  if (model.startsWith('openai/')) {
+    return {
+      prompt,
+      system_prompt: systemPrompt,
+      max_completion_tokens: tokens,
+      ...(image ? { image_input: [image] } : {}),
+    };
+  }
+  // anthropic 등 기본값
+  return {
+    prompt,
+    system_prompt: systemPrompt,
+    max_tokens: tokens,
+    ...(image ? { image } : {}),
+  };
 }
 
 export async function generateReplicateText(
@@ -35,28 +73,38 @@ export async function generateReplicateText(
   {
     maxTokens = 1024,
     image,
+    model = ENV.REPLICATE_CHAT_MODEL,
   }: ReplicateTextOptions = {},
 ): Promise<string> {
   validateReplicateChatEnv();
 
-  const response = await fetch(
-    `${ENV.REPLICATE_BASE_URL}/models/${ENV.REPLICATE_CHAT_MODEL}/predictions`,
-    {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${ENV.REPLICATE_CHAT_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        input: {
-          prompt,
-          system_prompt: systemPrompt,
-          max_tokens: Math.max(1024, Math.min(maxTokens, 64000)),
-          ...(image ? { image } : {}),
+  let response: Response;
+  let attempt = 0;
+  while (true) {
+    response = await fetch(
+      `${ENV.REPLICATE_BASE_URL}/models/${model}/predictions`,
+      {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${ENV.REPLICATE_CHAT_API_KEY}`,
+          'Content-Type': 'application/json',
         },
-      }),
-    },
-  );
+        body: JSON.stringify({
+          input: buildReplicateTextInput(model, systemPrompt, prompt, maxTokens, image),
+        }),
+      },
+    );
+
+    // 크레딧 부족 시 뜨는 분당 요청 제한(429) — retry_after만큼 기다렸다가 재시도 (최대 3회)
+    if (response.status === 429 && attempt < 3) {
+      const errBody = await response.json().catch(() => ({} as { retry_after?: number }));
+      const waitSec = (errBody.retry_after ?? 10) + 1;
+      await new Promise(resolve => setTimeout(resolve, waitSec * 1000));
+      attempt++;
+      continue;
+    }
+    break;
+  }
 
   if (!response.ok) {
     const requestId = response.headers.get('x-request-id');

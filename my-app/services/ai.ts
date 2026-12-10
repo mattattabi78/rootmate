@@ -3,6 +3,7 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { isPlantType, PlantType as AppPlantType, POT_REFERENCE_IMAGE } from '../constants/character';
 import { generatePlantQuote, generatePlantReply, generateDiarySummary, generateReplicateText, PlantReply, PlantType as ApiPlantType, QuestionCategory, MemorySummaryInput } from './api/chat';
 import { transferImageStyle, StyleId, removePlantBackground, transferWithCustomPot } from './api/styleTransfer';
+import { ENV } from './config/env';
 
 export interface PlantFacePosition {
   x: number;         // 0–100, 화분 중심 x (이미지 왼쪽에서 %)
@@ -141,6 +142,7 @@ export async function analyzeGeneratedImageForFace(imageUrl: string): Promise<Pl
     {
       maxTokens: 1024,
       image: imageUrl,
+      model: ENV.REPLICATE_FACE_MODEL,
     },
   );
 

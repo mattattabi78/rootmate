@@ -6,6 +6,10 @@ export const ENV = {
   // Replicate (chat, summaries, and generated-image analysis)
   REPLICATE_CHAT_API_KEY: process.env.EXPO_PUBLIC_REPLICATE_CHAT_API_KEY ?? '',
   REPLICATE_CHAT_MODEL: process.env.EXPO_PUBLIC_REPLICATE_CHAT_MODEL ?? '',
+  // 화분 얼굴 좌표 추출(analyzeGeneratedImageForFace)만 따로 쓰는 모델 — 좌표 추출 정확도·속도·비용 때문에
+  // 일반 대화 모델과 분리. 비어 있으면 REPLICATE_CHAT_MODEL로 대체
+  REPLICATE_FACE_MODEL:
+    process.env.EXPO_PUBLIC_REPLICATE_FACE_MODEL || process.env.EXPO_PUBLIC_REPLICATE_CHAT_MODEL || '',
 
   // Replicate (image generation)
   REPLICATE_IMAGE_API_KEY: process.env.EXPO_PUBLIC_REPLICATE_IMAGE_API_KEY ?? '',
