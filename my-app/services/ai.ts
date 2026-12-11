@@ -242,7 +242,7 @@ export async function generatePlantCharacterFromPhoto(photoUri: string): Promise
 // 기준값(60%)은 analyzeGeneratedImageForFace의 기본 fallback 값과 같은, 정상적으로 합성됐을 때의 대략적인 폭.
 const POT_WIDTH_EXPECTED = 60;
 const POT_WIDTH_TOLERANCE = 15;
-const MAX_COMPOSITE_ATTEMPTS = 3;
+const MAX_COMPOSITE_ATTEMPTS = 2;
 
 /**
  * 식물 감지 → rembg 배경 제거 → 화분과 합성 → 화분 얼굴 위치 감지

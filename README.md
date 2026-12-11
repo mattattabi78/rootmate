@@ -261,8 +261,9 @@ my-app/
 | `summarizePlantConversation()` | 하루 대화를 일기로 요약 |
 | `updatePlantCharacterWithCustomPot()` | 식물 사진 → 캐릭터 이미지 생성 |
 
-- 키는 `my-app/.env`에 둡니다 (`EXPO_PUBLIC_REPLICATE_BASE_URL`, `EXPO_PUBLIC_REPLICATE_CHAT_API_KEY`, `EXPO_PUBLIC_REPLICATE_CHAT_MODEL`, `EXPO_PUBLIC_REPLICATE_IMAGE_API_KEY`, `EXPO_PUBLIC_REPLICATE_IMAGE_MODEL`, `EXPO_PUBLIC_REPLICATE_BACKGROUND_REMOVAL_VERSION`). 이 파일은 git에 올라가지 않습니다.
-- 키가 없거나 호출에 실패하면 미리 만든 기본 문구로 대체됩니다.
+- 키는 `my-app/.env`에 둡니다 (`EXPO_PUBLIC_REPLICATE_BASE_URL`, `EXPO_PUBLIC_REPLICATE_CHAT_API_KEY`, `EXPO_PUBLIC_REPLICATE_CHAT_MODEL`, `EXPO_PUBLIC_REPLICATE_FACE_MODEL`, `EXPO_PUBLIC_REPLICATE_IMAGE_API_KEY`, `EXPO_PUBLIC_REPLICATE_IMAGE_MODEL`, `EXPO_PUBLIC_REPLICATE_BACKGROUND_REMOVAL_VERSION`). 이 파일은 git에 올라가지 않습니다. **클라우드 빌드(`eas build`/`eas submit`)는 이 파일을 읽지 않고 EAS 프로젝트 자체의 Environment Variables를 따로 읽으므로, 모델명을 바꿀 땐 두 곳 다 맞춰야 합니다** (`eas env:list/create/update --environment production`).
+- 일반 대화·질문 생성·식물 감지는 `REPLICATE_CHAT_MODEL`(현재 `openai/gpt-5.4`), 화분 얼굴 좌표 추출만 `REPLICATE_FACE_MODEL`(현재 `google/gemini-3-pro`)로 분리되어 있습니다. Replicate는 모델 제공사(anthropic/openai/google)마다 이미지·system 파라미터 이름이 달라서, `services/api/chat.ts`의 `buildReplicateTextInput()`이 모델명으로 자동 분기합니다.
+- 키가 없거나 호출에 실패하면 미리 만든 기본 문구로 대체됩니다. 429(rate limit)나 네트워크 끊김은 자동으로 재시도합니다.
 - 캐릭터 이미지: 홈, 연속 관리, 채팅 아바타는 AI 캐릭터가 있으면 그것을, 없으면 1단계 기본 캐릭터를 보여 줍니다. 캐릭터 생성이 실패하거나 식물을 인식하지 못하면 사진을 다시 찍도록 안내하고(`다시 찍기` / `다음에 찍기`), 기존 캐릭터를 유지합니다.
 - 사진 촬영 → 캐릭터 생성은 수·토 task로 진입합니다. 이미지 변환에는 Replicate 키가 필요합니다. 자세한 내용은 `NOTICE.md`를 참고하세요.
 - **권한 팝업**: 카메라·사진 보관함 접근은 `expo-image-picker`(`app.json`의 `photosPermission`/`cameraPermission` 문구로 iOS 시스템 팝업에 노출될 설명 지정)를 쓰고, 실제 촬영/선택 직전에 `requestCameraPermissionsAsync`/`requestMediaLibraryPermissionsAsync`로 명시적으로 권한을 묻습니다(`app/chat.tsx`, `app/index.tsx`). 이 사진과 채팅 텍스트가 Replicate로 전송되는 것은 앱 자체 네트워크 통신이라 iOS가 별도 시스템 팝업을 요구하지 않고, App Store Connect의 "앱 개인정보" 설문에서 데이터 수집 항목으로 신고하는 대상입니다.
@@ -331,8 +332,12 @@ npx expo start
 - 카메라, 알림 등 일부 기능은 물리 기기에서만 정상 동작합니다.
 - 웹(`npx expo start --web`)에서는 일부 동작이 다릅니다 (`Alert.alert` 미동작, 네이티브 애니메이션 경고, 알림 미지원).
 
-### TestFlight 빌드
+### TestFlight / 프로덕션 빌드
 
 ```bash
-npx testflight
+eas build --profile testflight --platform ios     # QA용(개발자 메뉴 포함)
+eas build --profile production --platform ios     # App Store 제출용
+eas submit --profile testflight --platform ios     # 또는 production
 ```
+
+Apple ID 로그인은 App Store Connect API Key(`eas.json`의 `submit.*.ios`)로 대체되어 있어 비밀번호/2FA 입력이 필요 없습니다. 자세한 배포·OTA(`eas update`) 구조는 [`NOTICE.md`](NOTICE.md)의 "배포(EAS / OTA)" 항목을 참고하세요.

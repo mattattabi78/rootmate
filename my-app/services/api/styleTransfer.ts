@@ -317,6 +317,7 @@ const COMPOSITE_PROMPT =
   'Place the plant behind the original pot layer so the pot hides the stem below the rim. Align the stem base with the center of the pot opening; show the plant growing naturally out of the opening without covering the pot front. ' +
   'Keep the pot front unobstructed and blank because the app adds the face overlay afterward. Do not add eyes, a mouth, text, or other objects to the pot. ' +
   'STYLE THE PLANT ONLY: strict NES/Famicom 8-bit pixel art, hard square pixel edges, zero anti-aliasing, zero gradients, zero blur, maximum 8 colors, flat fills with 3 shading levels. ' +
+  'Do not add any black outline, stroke, or border around the plant or its leaves/stem. Shapes must be defined purely by adjacent flat color areas and shading, exactly like the reference pot which also has no outline. ' +
   'Keep the plant natural colors — green leaves and a brown stem. ' +
   'Pure white (#FFFFFF) background. No other elements.';
 
