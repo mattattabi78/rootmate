@@ -237,6 +237,13 @@ export async function generatePlantCharacterFromPhoto(photoUri: string): Promise
   );
 }
 
+// 합성 프롬프트는 "화분은 그대로 두라"고 지시하지만, 생성형 모델이라 가끔 화분까지 같이
+// 키우거나 줄여버림 — 분석된 화분 폭(pot_width)이 정상 범위를 벗어나면 합성을 다시 시도한다.
+// 기준값(60%)은 analyzeGeneratedImageForFace의 기본 fallback 값과 같은, 정상적으로 합성됐을 때의 대략적인 폭.
+const POT_WIDTH_EXPECTED = 60;
+const POT_WIDTH_TOLERANCE = 15;
+const MAX_COMPOSITE_ATTEMPTS = 3;
+
 /**
  * 식물 감지 → rembg 배경 제거 → 화분과 합성 → 화분 얼굴 위치 감지
  * 식물이 없으면 null 반환
@@ -252,14 +259,24 @@ export async function updatePlantCharacterWithCustomPot(
     'background removal',
     () => removePlantBackground(imageBase64DataUrl),
   );
-  const imageUrl = await runPlantPhotoStage(
-    'plant and pot composition',
-    () => transferWithCustomPot(plantNoBgUrl, potBase64DataUrl),
-  );
-  const facePosition = await runPlantPhotoStage(
-    'face position analysis',
-    () => analyzeGeneratedImageForFace(imageUrl),
-  );
+
+  let imageUrl = '';
+  let facePosition: PlantFacePosition = { x: 50, y: 72, pot_width: POT_WIDTH_EXPECTED };
+  for (let attempt = 1; attempt <= MAX_COMPOSITE_ATTEMPTS; attempt++) {
+    imageUrl = await runPlantPhotoStage(
+      'plant and pot composition',
+      () => transferWithCustomPot(plantNoBgUrl, potBase64DataUrl),
+    );
+    facePosition = await runPlantPhotoStage(
+      'face position analysis',
+      () => analyzeGeneratedImageForFace(imageUrl),
+    );
+    const potSizeOff = Math.abs(facePosition.pot_width - POT_WIDTH_EXPECTED) > POT_WIDTH_TOLERANCE;
+    if (!potSizeOff) break;
+    console.warn(
+      `[plant-photo] pot_width ${facePosition.pot_width}%가 정상 범위를 벗어남 — 합성 재시도 (${attempt}/${MAX_COMPOSITE_ATTEMPTS})`,
+    );
+  }
   return { imageUrl, facePosition };
 }
 
